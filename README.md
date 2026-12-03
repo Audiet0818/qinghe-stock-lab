@@ -83,7 +83,7 @@ node evidence/live-smoke.mjs
 
 ## 部署
 
-当前在线入口与实际发布状态见 [提交清单](SUBMISSION.md)。本机 HTTPS 演示依赖本机应用、网络和 Tailscale 运行。
+正式云端入口：https://qinghe-stock-lab.onrender.com/ ，源码：https://github.com/Audiet0818/qinghe-stock-lab 。Render 免费实例独立运行，闲置后可能休眠，访问时自动唤醒；完整提交信息见[提交清单](SUBMISSION.md)。
 
 - **Render / 常驻 Node 实例**：使用 [render.yaml](render.yaml)，Node 24 构建并运行整个应用，适合周期采集。需要跨部署保留数据库时，将 `QINGHE_DB_PATH` 指向已挂载的持久卷；普通临时磁盘仅提供当前实例内存储。
 - **Vercel**：保留 [vercel.json](vercel.json) 与 [服务函数入口](api/index.js)。真实模式使用实例临时 SQLite，跨实例/重建后的历史共享需要外部数据库；周期采集由常驻实例承担。
@@ -91,7 +91,7 @@ node evidence/live-smoke.mjs
 
 ## 报告与目录
 
-[一页报告](report/main.pdf) 使用给定北邮模板，[LaTeX 源文件](report/main.tex) 可填写姓名/学号，[编译脚本](report/build.ps1) 使用 XeLaTeX。Git 仓库保留报告 PDF 与源文件；重新编译时，将课程原模板的四个字体文件放入 `report/fonts/`。完整本地交付包已包含这些字体。
+[一页报告](report/main.pdf) 使用给定北邮模板，[LaTeX 源文件](report/main.tex) 已填写张洋瀛 / 2023212365 / 李润楠，[编译脚本](report/build.ps1) 使用 XeLaTeX。Git 仓库保留报告 PDF 与源文件；重新编译时，将课程原模板的四个字体文件放入 `report/fonts/`。完整本地交付包已包含这些字体。
 
 ```text
 frontend/          React + MUI，模式切换、行情与数据中心

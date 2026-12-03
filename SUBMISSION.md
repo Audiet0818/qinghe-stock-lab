@@ -1,39 +1,22 @@
-# 青禾行情 · 阶段 1 提交清单
+# 青禾行情 · 最终提交清单
 
-## 可直接使用的内容
-
-- 在线演示：https://audiet-pc.tail743b25.ts.net/
+- 姓名：张洋瀛
+- 学号：2023212365
+- 指导教师：李润楠
 - 代码仓库：https://github.com/Audiet0818/qinghe-stock-lab
-- GitHub 云端测试与构建：https://github.com/Audiet0818/qinghe-stock-lab/actions
-- 本机预览：http://localhost:8787/
-- 数据中心：https://audiet-pc.tail743b25.ts.net/#/data
-- 默认真实行情：8 支 A 股、腾讯报价与日线；演示模式：12 支固定样本。
-- 升级说明：[真实数据架构](UPGRADE-SPEC.md) / [后端配置](backend/LIVE-README.md)
-- 一页报告：[main.pdf](report/main.pdf)
-- 报告源文件：[main.tex](report/main.tex)
-- 代码与运行说明：[README.md](README.md)
-- 完整验收：[ACCEPTANCE.md](ACCEPTANCE.md)
+- 在线访问：https://qinghe-stock-lab.onrender.com/
+- 数据中心：https://qinghe-stock-lab.onrender.com/#/data
+- 最终一页报告：[main.pdf](report/main.pdf)
+- LaTeX 源文件：[main.tex](report/main.tex)
+- 运行说明：[README.md](README.md)
+- 验收记录：[ACCEPTANCE.md](ACCEPTANCE.md)
 
-在线地址经 Tailscale Funnel 提供 HTTPS，已实测首页、静态资源、搜索和 API。演示期间保持本机联网，8787 应用进程和 Tailscale 运行。它是当前可访问的演示通路，不是 Render/Vercel 独立云实例。
+## 部署信息
 
-## 提交前补齐
+Render 免费 Node 服务已创建，服务 ID：srv-dc8okunlk1mc73eeum2g，新加坡区域，Node 24.16.0。前后端同源托管，不依赖本机开机。腾讯报价与同源代理日线提供真实数据，另保留独立演示模式。
 
-1. [最终报告](report/main.pdf)已填入：张洋瀛、2023212365，指导教师李润楠；XeLaTeX 编译为 A4 单页。
-2. 代码仓库已发布，URL：**https://github.com/Audiet0818/qinghe-stock-lab**。
-3. Render 免费服务正在连接与部署；发布验收后将更新在线访问 URL。
-4. 在线访问 URL：**https://audiet-pc.tail743b25.ts.net/**。
+免费实例闲置约 15 分钟休眠，首次访问可能需要等待启动；休眠或重部署后的临时 SQLite 自动重建。数据中心标注临时存储，应用会重新采集数据。
 
-## 长期托管
+## 本机运行
 
-[render.yaml](render.yaml) 与 [vercel.json](vercel.json) 已准备；从代码仓库导入对应平台即可构建。配置尚未在平台账户中完成发布。常驻服务提供启动预热与 5 分钟定时采集；跨部署保留 SQLite 时配置持久卷及 QINGHE_DB_PATH。Vercel 临时目录仅保留单实例生命周期数据，不运行常驻定时器。长期托管后更新本清单中的在线访问 URL。
-
-## 本机演示管理
-
-启动应用：在本项目目录执行 npm start，或双击启动脚本。查看公网映射及结束演示：
-
-```powershell
-tailscale funnel status
-tailscale funnel --https=443 off
-```
-
-应用已由本次会话的“青禾行情·应用服务”终端运行；此阶段保持该终端运行即可。
+双击[启动脚本](启动青禾行情.cmd)，或在项目目录执行 npm ci 与 npm start。交付包包含已构建前端、报告字体与 PDF，无需另外安装前端依赖即可启动。完整重建方法见运行说明。

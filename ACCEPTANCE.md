@@ -58,4 +58,4 @@
 - 当前HTTPS演示由本机Tailscale Funnel提供，运行期间保留8787应用进程和Tailscale。
 - [Render配置](render.yaml)适合常驻调度；长期跨部署保存SQLite需挂持久卷并设置QINGHE_DB_PATH。[Vercel配置](vercel.json)提供按请求函数运行，其临时数据库不跨实例持久化，不提供常驻周期任务。
 - live-provider、live-backend、live-frontend使用opencode-go / deepseek-v4.1-flash / max；另复用live-provider做只读审计。lead负责设计、契约、源码审查和最终实测。
-- 已按提交者要求发布[代码仓库](https://github.com/Audiet0818/qinghe-stock-lab)，首个commit为a813cd5；Render部署尚待授权与验收，详见[提交清单](SUBMISSION.md)。
+- 已按提交者要求发布[代码仓库](https://github.com/Audiet0818/qinghe-stock-lab)，首个commit为a813cd5；Render免费服务已创建，腾讯同源代理日线已通过本地115项回归与云端端点探测，详见[提交清单](SUBMISSION.md)。
