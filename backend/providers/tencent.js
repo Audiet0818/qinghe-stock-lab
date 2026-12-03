@@ -4,7 +4,7 @@
  * 数据源（2026-12-03 实测可用）：
  *   报价  https://qt.gtimg.cn/q=sh600519,sz000001
  *         GBK/GB18030 文本，每行 v_sh600519="f0~f1~..."; 共 88 个字段。
- *   日线  https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq
+ *   日线  https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq
  *         JSON，data[code].qfqday 或 data[code].day 为
  *         [[date, open, close, high, low, volume(手)], ...]。
  *
@@ -18,8 +18,8 @@
 import { findStock, listStocks } from '../data/stocks.js';
 
 const QUOTE_BASE = 'https://qt.gtimg.cn';
-const HISTORY_BASE = 'https://web.ifzq.gtimg.cn';
-const HISTORY_APP = '/appstock/app/fqkline/get';
+const HISTORY_BASE = 'https://proxy.finance.qq.com';
+const HISTORY_APP = '/ifzqgtimg/appstock/app/fqkline/get';
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_RETRIES = 1;

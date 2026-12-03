@@ -86,7 +86,7 @@ describe('providerInfo / ASTOCKS', () => {
       id: 'tencent',
       name: '腾讯财经',
       quoteUrl: 'https://qt.gtimg.cn',
-      historyUrl: 'https://web.ifzq.gtimg.cn',
+      historyUrl: 'https://proxy.finance.qq.com',
     });
   });
 
@@ -519,7 +519,7 @@ describe('网络层：依赖注入、重试与错误', () => {
     assert.equal(urls.length, 1);
     assert.equal(
       urls[0],
-      'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq',
+      'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq',
     );
     assert.equal(result.provider, 'tencent');
     assert.equal(result.asOf, '2026-12-03T16:14:33+08:00');

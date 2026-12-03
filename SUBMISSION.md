@@ -18,7 +18,7 @@
 
 ## 提交前补齐
 
-1. 在 [报告源文件](report/main.tex) 的 \name 与 \studentNum 中填写姓名、学号，然后执行报告编译脚本。
+1. [最终报告](report/main.pdf)已填入：张洋瀛、2023212365，指导教师李润楠；XeLaTeX 编译为 A4 单页。
 2. 代码仓库已发布，URL：**https://github.com/Audiet0818/qinghe-stock-lab**。
 3. Render 免费服务正在连接与部署；发布验收后将更新在线访问 URL。
 4. 在线访问 URL：**https://audiet-pc.tail743b25.ts.net/**。

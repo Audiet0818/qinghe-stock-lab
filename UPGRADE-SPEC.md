@@ -10,7 +10,7 @@
 - lead 负责根配置、UPGRADE-SPEC.md、报告与文档、实际验收、运行服务、最终包。
 
 ## Provider 模块 backend/providers/tencent.js
-导出 ASTOCKS（8支现有6位A股股票，metadata: symbol,name,exchange,sector,currency,description）；providerInfo={id:"tencent",name:"腾讯财经",quoteUrl:"https://qt.gtimg.cn",historyUrl:"https://web.ifzq.gtimg.cn"}。
+导出 ASTOCKS（8支现有6位A股股票，metadata: symbol,name,exchange,sector,currency,description）；providerInfo={id:"tencent",name:"腾讯财经",quoteUrl:"https://qt.gtimg.cn",historyUrl:"https://proxy.finance.qq.com"}。
 导出异步 fetchQuotes(symbols, {signal}={}) -> Array<{stock,asOf,provider:"tencent"}>；fetchQuote(symbol,{signal}={}) -> 单个同型；fetchHistory(symbol,{signal}={}) -> {history:[{date,close}],asOf,provider:"tencent"}。stock 保持旧 StockDetail 全字段；quote中的price/previousClose/open/high/low/volume/marketCap/change/changePercent全为经验证真实数值，成交量统一股、市值统一元。如源确实缺字段可用null而非编造值并及时告诉其他agent。历史拉取约320条，清洗为日期升序、唯一有效正数收盘价；短区间由服务层切片。支持本地 fixture 单测和依赖注入 fetch，网络超时 <=8s，总重试最多1次，错误带 code，不输出HTML堆栈给用户。不得绕过登录或验证码。先用真正HTTP验证接口；失败记录证据，尝试同一公开数据源的正常可达入口并告知lead。
 
 ## 模式与原 API 兼容

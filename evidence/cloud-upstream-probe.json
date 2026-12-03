@@ -1,0 +1,22 @@
+{
+  "observedAt": "2026-12-03T15:32:44Z",
+  "runtime": "Render free Singapore, Node 24.16.0",
+  "original": {
+    "host": "web.ifzq.gtimg.cn",
+    "path": "/appstock/app/fqkline/get",
+    "status": 501,
+    "bodyType": "HTML"
+  },
+  "encoded": {
+    "status": 501
+  },
+  "officialProxy": {
+    "host": "proxy.finance.qq.com",
+    "path": "/ifzqgtimg/appstock/app/fqkline/get",
+    "status": 200,
+    "bodyType": "JSON",
+    "code": 0,
+    "bodyLength": 24666
+  },
+  "resolution": "Use Tencent official proxy for the same qfq daily series. No mock substitution."
+}

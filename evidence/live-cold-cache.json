@@ -1,8 +1,8 @@
 {
-  "checkedAt": "2026-12-03T13:09:47.992Z",
+  "checkedAt": "2026-12-03T15:35:55.863Z",
   "storage": "isolated in-memory SQLite; no prewarm",
   "cold": {
-    "ms": 372.21,
+    "ms": 308.5,
     "body": {
       "stock": {
         "symbol": "600519",
@@ -1036,18 +1036,18 @@
       "asOf": "2026-12-03T16:14:33+08:00",
       "metadata": {
         "cache": "miss",
-        "fetchedAt": "2026-12-03T13:09:48.017Z",
+        "fetchedAt": "2026-12-03T15:35:55.888Z",
         "provider": "tencent"
       },
       "historyMetadata": {
         "asOf": "2026-12-03T16:14:33+08:00",
-        "fetchedAt": "2026-12-03T13:09:48.017Z",
+        "fetchedAt": "2026-12-03T15:35:55.888Z",
         "provider": "tencent"
       }
     }
   },
   "warm": {
-    "ms": 1.97,
+    "ms": 2.06,
     "body": {
       "stock": {
         "symbol": "600519",
@@ -1093,12 +1093,12 @@
       "asOf": "2026-12-03T16:14:33+08:00",
       "metadata": {
         "cache": "hit",
-        "fetchedAt": "2026-12-03T13:09:48.017Z",
+        "fetchedAt": "2026-12-03T15:35:55.888Z",
         "provider": "tencent"
       },
       "historyMetadata": {
         "asOf": "2026-12-03T16:14:33+08:00",
-        "fetchedAt": "2026-12-03T13:09:48.017Z",
+        "fetchedAt": "2026-12-03T15:35:55.888Z",
         "provider": "tencent"
       }
     }
