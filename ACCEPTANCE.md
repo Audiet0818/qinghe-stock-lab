@@ -17,8 +17,9 @@
 
 ## 自动测试与构建
 
-- 最终自动回归：**111项通过，0失败**；覆盖原演示行为、真实采集解析、SQLite、TTL、过期缓存、错误处理、并发合并和异步任务。
-- 生产构建：TypeScript校验与Vite打包通过，966个模块。
+- 最终自动回归：**115项通过，0失败**；覆盖原演示行为、真实采集解析、SQLite、TTL、过期缓存、错误处理、并发合并和异步任务。
+- 生产构建：TypeScript校验与Vite打包通过，966个模块；免费云部署追加4项存储配置回归。
+- GitHub 云端 CI：[测试与构建](https://github.com/Audiet0818/qinghe-stock-lab/actions/runs/47137445712)通过。
 - 新增真实数据测试使用固定上游响应及隔离数据库，不依赖行情服务器在线；真实网络验收另行保存。
 - 日线区间取真实交易日末尾5/22/66/252点，不生成工作日补齐真实历史。
 - 日线收盘与报价可能处于不同快照时刻，分别保留来源信息，不强制改写末点。
@@ -57,4 +58,4 @@
 - 当前HTTPS演示由本机Tailscale Funnel提供，运行期间保留8787应用进程和Tailscale。
 - [Render配置](render.yaml)适合常驻调度；长期跨部署保存SQLite需挂持久卷并设置QINGHE_DB_PATH。[Vercel配置](vercel.json)提供按请求函数运行，其临时数据库不跨实例持久化，不提供常驻周期任务。
 - live-provider、live-backend、live-frontend使用opencode-go / deepseek-v4.1-flash / max；另复用live-provider做只读审计。lead负责设计、契约、源码审查和最终实测。
-- 未创建Git commit或推送远端仓库；代码仓库地址待提交者发布后填写，详见[提交清单](SUBMISSION.md)。
+- 已按提交者要求发布[代码仓库](https://github.com/Audiet0818/qinghe-stock-lab)，首个commit为a813cd5；Render部署尚待授权与验收，详见[提交清单](SUBMISSION.md)。

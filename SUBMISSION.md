@@ -3,6 +3,8 @@
 ## 可直接使用的内容
 
 - 在线演示：https://audiet-pc.tail743b25.ts.net/
+- 代码仓库：https://github.com/Audiet0818/qinghe-stock-lab
+- GitHub 云端测试与构建：https://github.com/Audiet0818/qinghe-stock-lab/actions
 - 本机预览：http://localhost:8787/
 - 数据中心：https://audiet-pc.tail743b25.ts.net/#/data
 - 默认真实行情：8 支 A 股、腾讯报价与日线；演示模式：12 支固定样本。
@@ -17,8 +19,8 @@
 ## 提交前补齐
 
 1. 在 [报告源文件](report/main.tex) 的 \name 与 \studentNum 中填写姓名、学号，然后执行报告编译脚本。
-2. 将本项目作为仓库根目录上传到自己的 GitHub/Gitee 仓库，填入下面的真实代码仓库 URL。当前环境未登录 GitHub，尚未创建或推送远端仓库。
-3. 代码仓库 URL：**[待填：真实仓库地址]**。
+2. 代码仓库已发布，URL：**https://github.com/Audiet0818/qinghe-stock-lab**。
+3. Render 免费服务正在连接与部署；发布验收后将更新在线访问 URL。
 4. 在线访问 URL：**https://audiet-pc.tail743b25.ts.net/**。
 
 ## 长期托管
