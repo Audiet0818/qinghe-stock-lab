@@ -1,0 +1,57 @@
+{
+  "checkedAt": "2026-12-03T13:24:11.828Z",
+  "url": "https://audiet-pc.tail743b25.ts.net/",
+  "bundle": "/assets/index-wDI0sz8J.js",
+  "desktop": {
+    "viewport": {
+      "width": 1440,
+      "height": 1100
+    },
+    "clientWidth": 1430,
+    "scrollWidth": 1430,
+    "realPriceObserved": 1485,
+    "provider": "tencent"
+  },
+  "mobile": {
+    "viewport": {
+      "width": 400,
+      "height": 900
+    },
+    "clientWidth": 390,
+    "scrollWidth": 390,
+    "search": "300750",
+    "range": "3M",
+    "historyPoints": 66
+  },
+  "manualJob": {
+    "id": "5b22f263-6252-4c58-8105-e2f35e866460",
+    "httpStatus": 202,
+    "status": "success",
+    "successCount": 8,
+    "failureCount": 0,
+    "quoteCount": 8,
+    "historyCount": 2560,
+    "durationMs": 638
+  },
+  "persistentHistoryPoints": 2560,
+  "consoleFreshTab": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "restartWindowOldTab": {
+    "health502Count": 3
+  },
+  "checks": [
+    "live-demo-isolation",
+    "per-mode-watchlist-persistence",
+    "real-calendar-history",
+    "data-center-status-and-manual-job",
+    "no-horizontal-page-overflow"
+  ],
+  "screenshots": [
+    "live-market-desktop.png",
+    "live-market-mobile.png",
+    "live-data-desktop.png",
+    "live-data-mobile.png"
+  ]
+}

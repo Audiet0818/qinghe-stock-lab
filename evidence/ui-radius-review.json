@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-03",
+  "request": "将全站大圆角和胶囊形控件调整为小圆角矩形，保留颜色与布局",
+  "before": {
+    "searchCard": "90px",
+    "detailCard": "90px",
+    "inputContainer": "17982px",
+    "searchButton": "999px",
+    "chip": "999px"
+  },
+  "regression": {
+    "tests": 49,
+    "pass": 49,
+    "fail": 0,
+    "durationMs": 404.1688
+  },
+  "after": {
+    "searchCard": "12px",
+    "detailCard": "12px",
+    "inputContainer": "10px",
+    "searchButton": "8px",
+    "chip": "6px",
+    "aboutPaperRadii": [
+      "12px",
+      "12px",
+      "12px",
+      "12px",
+      "12px",
+      "12px",
+      "12px",
+      "12px"
+    ],
+    "watchlistPaperRadii": [
+      "12px",
+      "12px"
+    ]
+  },
+  "browser": {
+    "url": "https://audiet-pc.tail743b25.ts.net/",
+    "desktop": {
+      "viewportWidth": 1440,
+      "clientWidth": 1430,
+      "scrollWidth": 1430
+    },
+    "mobile": {
+      "viewportWidth": 400,
+      "clientWidth": 390,
+      "scrollWidth": 390
+    },
+    "console": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "smoke": [
+      "aapl搜索与详情",
+      "近一周5点",
+      "关于页",
+      "自选页",
+      "300750搜索与详情",
+      "近三月66点"
+    ]
+  },
+  "build": {
+    "passed": true,
+    "modules": 962,
+    "durationSeconds": 1.64,
+    "entry": "index-CSFfRz1z.js"
+  },
+  "diff": {
+    "files": 14,
+    "changedLines": 151,
+    "nonRadiusChanges": 0
+  }
+}

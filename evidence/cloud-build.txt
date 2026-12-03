@@ -1,0 +1,19 @@
+> qinghe-stock-lab@1.0.0 build
+> npm --prefix frontend run build
+
+
+> qinghe-frontend@1.0.0 build
+> tsc --noEmit && vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 966 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                         1.31 kB │ gzip:  0.73 kB
+dist/assets/index-Dt3ruM8a.css          1.61 kB │ gzip:  0.79 kB
+dist/assets/vendor--Wr6xog4.js         25.55 kB │ gzip:  9.86 kB
+dist/assets/index-kYrXypZY.js          88.81 kB │ gzip: 26.90 kB
+dist/assets/vendor-mui-Dl0zUT2b.js    200.19 kB │ gzip: 61.74 kB
+dist/assets/vendor-react-vXFP8ny9.js  234.13 kB │ gzip: 72.89 kB
+✓ built in 1.82s

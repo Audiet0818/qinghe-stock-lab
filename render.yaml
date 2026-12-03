@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: qinghe-stock-lab
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm --prefix frontend ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.16.0
+      - key: QINGHE_STORAGE_PERSISTENT
+        value: "0"

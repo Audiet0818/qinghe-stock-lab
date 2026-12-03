@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-03",
+  "os": "Windows",
+  "node": "24.16.0",
+  "npm": "11.13.0",
+  "browser": "Playwright Chromium via router_browser",
+  "dataSource": "tencent live (default UI) + isolated deterministic demo",
+  "demoAsOf": "2026-12-02T15:00:00+08:00",
+  "sqlite": "3.53.0",
+  "liveUniverseSize": 8,
+  "demoUniverseSize": 12,
+  "liveAgents": ["live-provider", "live-backend", "live-frontend"],
+  "readOnlyAuditAgent": "live-provider",
+  "implementationAgents": {
+    "provider": "opencode-go",
+    "model": "deepseek-v4.1-flash",
+    "reasoningEffort": "max"
+  },
+  "mainAgentNote": "Current root session used for architecture, coordination and acceptance; no model-switch operation is exposed for this running session."
+}

@@ -1,0 +1,47 @@
+{
+  "checkedAt": "2026-12-03T17:37:00+08:00",
+  "baseUrl": "http://127.0.0.1:8787",
+  "health": {
+    "status": "ok",
+    "service": "qinghe-api",
+    "dataSource": "mock",
+    "asOf": "2026-12-02T15:00:00+08:00"
+  },
+  "search": {
+    "query": "茅台",
+    "total": 1,
+    "symbol": "600519",
+    "price": 1685.2
+  },
+  "ranges": [
+    {
+      "range": "1W",
+      "status": 200,
+      "count": 5
+    },
+    {
+      "range": "1M",
+      "status": 200,
+      "count": 22
+    },
+    {
+      "range": "3M",
+      "status": 200,
+      "count": 66
+    },
+    {
+      "range": "1Y",
+      "status": 200,
+      "count": 252
+    }
+  ],
+  "lastClose": 1685.2,
+  "lastDate": "2026-12-02",
+  "tests": {
+    "tests": 49,
+    "suites": 11,
+    "pass": 49,
+    "fail": 0,
+    "durationMs": 442.7316
+  }
+}

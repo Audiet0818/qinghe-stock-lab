@@ -1,0 +1,133 @@
+\documentclass[11pt]{article}
+
+% A4 页边距与原模板一致
+\usepackage[a4paper, left=2.0cm, right=2.0cm, top=2.5cm, bottom=2.5cm]{geometry}
+
+\usepackage[fontset=none]{ctex} % 本地字体，使用 XeLaTeX 编译
+\usepackage{amsmath,amssymb,graphicx,bm}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{titlesec}
+\usepackage{fontspec}
+\usepackage[capitalize]{cleveref}
+
+% ---- 本地字体（fonts/ 从原模板复制）----
+\setCJKmainfont[Path=fonts/, BoldFont=SimHei.ttf]{SimSun.ttf}
+\setCJKsansfont[Path=fonts/, BoldFont=SimHei.ttf]{SimHei.ttf}
+\setCJKmonofont[Path=fonts/]{SimSun.ttf}
+\setCJKfamilyfont{zhsong}[Path=fonts/, BoldFont=SimHei.ttf]{SimSun.ttf}
+\setCJKfamilyfont{zhhei}[Path=fonts/, BoldFont=SimHei.ttf]{SimHei.ttf}
+\setCJKfamilyfont{zhkai}[Path=fonts/]{Songti.ttf}
+\setCJKfamilyfont{zhfs}[Path=fonts/]{Songti.ttf}
+\providecommand{\songti}{\CJKfamily{zhsong}}
+\providecommand{\heiti}{\CJKfamily{zhhei}}
+\providecommand{\kaishu}{\CJKfamily{zhkai}}
+\providecommand{\fangsong}{\CJKfamily{zhfs}}
+
+\Crefname{section}{Section}{Sections}
+\Crefname{table}{Table}{Tables}
+\crefname{table}{Table.}{Tabs.}
+
+\punctstyle{kaiming}
+\renewcommand{\emph}[1]{{\kaishu #1}}
+
+% ---- 题头信息（姓名/学号待填写）----
+\newcommand{\experiName}{Vibe Coding 构建青禾行情数据采集系统}
+\newcommand{\supervisor}{李润楠}
+\newcommand{\name}{待填写}
+\newcommand{\studentNum}{待填写}
+\newcommand{\class}{x}
+\newcommand{\dateYear}{2026}
+\newcommand{\dateMonth}{12}
+\newcommand{\dateDay}{3}
+\newcommand{\others}{$\square$}
+
+% ---- 最终实测验收结果 ----
+\newcommand{\resHealth}{通过}
+\newcommand{\resSearch}{通过}
+\newcommand{\resDetail}{通过}
+\newcommand{\resBuild}{通过}
+
+% 单页排版压缩
+\linespread{1.0}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{0pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{3pt plus 1pt minus 1pt}{1.5pt}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{3pt plus 1pt minus 1pt}{1pt}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE \bfseries 《\,自\,然\,语\,言\,处\,理\,》\,实\,践\,报\,告}
+\end{center}
+
+\begin{center}
+    \emph{实践名称}\underline{\makebox[24em][c]{\experiName}}
+    \emph{指导教师}\underline{\makebox[7em][c]{\supervisor}}\\[6pt]
+    \emph{姓名}\underline{\makebox[5em][c]{\name}}
+    \emph{学号}\underline{\makebox[9em][c]{\studentNum}}
+    \emph{实践日期}\underline{\makebox[3em][c]{\dateYear}}\emph{年}%
+    \underline{\makebox[2em][c]{\dateMonth}}\emph{月}%
+    \underline{\makebox[2em][c]{\dateDay}}\emph{日}
+    \emph{成绩评定}\underline{\hspace{4em}}\\[4pt]
+    \rule{\textwidth}{0.2em}
+\end{center}
+
+\newcommand{\testCount}{111}
+
+\noindent{\footnotesize\textbf{摘要：}本文以 Vibe Coding 构建“青禾行情”前后端分离系统，在股票查询原型上增加公开行情采集、清洗、SQLite 存储、缓存与周期任务。React + MUI 前端通过 Express JSON 接口查询真实 A 股报价及交易日历史，并将固定演示样本作为独立模式保留。以契约驱动多智能体协作与集成验收。\par}
+\noindent{\footnotesize\textbf{关键词：}Vibe Coding；数据采集；SQLite；缓存；前后端分离}
+
+\section{引言}
+系统采集 8 支 A 股真实报价与日线，另保留 12 支固定样本用于离线复现。数据中心展示数据库、缓存与任务状态，界面采用浅色小圆角 Material 风格。
+
+\section{方法}
+\subsection{采集与存储架构}
+前端采用 React 19 + TypeScript + MUI [1]，后端采用 Express 5 ESM [2]，通过 HTTP/JSON 解耦。腾讯财经公开接口分别提供 GBK 报价与 JSON 日线；适配器统一解码、校验股票代码与日期，将成交量从手换算为股、市值从亿元换算为元，对历史数据排序去重，保留真实交易日和来源时间。SQLite [3] 保存报价、历史点与任务记录；真实模式与固定演示模式分别查询，不混合数据。
+
+\begin{figure}[H]
+\centering\footnotesize
+\setlength{\fboxsep}{3pt}%
+\fbox{\parbox[c][0.8cm][c]{2.7cm}{\centering 公开行情接口\\报价 / 交易日线}}%
+\hspace{1mm}$\xrightarrow{\ \text{清洗}\ }$\hspace{1mm}%
+\fbox{\parbox[c][0.8cm][c]{3.4cm}{\centering SQLite + 缓存\\任务记录 / 周期更新}}%
+\hspace{1mm}$\xrightarrow{\ \text{Express API}\ }$\hspace{1mm}%
+\fbox{\parbox[c][0.8cm][c]{2.7cm}{\centering React + MUI\\行情 / 数据中心}}
+\caption{真实数据采集、持久化与前后端展示链路}
+\label{fig:arch}
+\end{figure}
+
+\subsection{缓存、调度与接口}
+报价缓存期限为 60 秒，历史为 6 小时；同股票并发请求合并，周期任务默认每 300 秒执行，任务可排队等待，再从 running 转为 success、partial 或 failed。行情接口以 mode 区分真实与演示；新增状态、任务列表和异步手动采集接口。数据中心显示来源、最近更新时间、命中率与任务明细，自选按模式分别保存；已有缓存返回时保留其来源和时间标识。
+
+\subsection{Vibe Coding 协作}
+先写契约与验收口径，将采集适配器、后端数据层、前端交互分配给三个 DS v4.1 flash / max 子智能体，限定独立写入范围。主智能体负责设计、复核与集成，以实际 HTTP 响应、测试和页面走查验收。
+
+\section{实验}
+实验环境为 Windows、Node.js 24.16 与 SQLite 3.53。实采 8 支报价与 2,560 条去重日线，重复采集后行数不增长。离线测试用固定上游响应与临时数据库，真实采集单独记录源响应与行情时间，避免将随机样本当作网络验收。自动测试共 \testCount{} 项；另验证真实报价和历史、缓存重复查询、任务生命周期、重启后数据恢复，以及 400px 手机视口与公网 HTTPS 访问。
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{升级版实测验收结果}
+\label{tab:eval}
+\begin{tabular}{@{}p{2.0cm}p{6.0cm}p{4.6cm}p{1.5cm}@{}}
+\toprule
+实验项 & 验证方式 & 通过标准 & 结果\\
+\midrule
+接口与回归 & 原演示测试与新增采集/存储测试 & 测试全部通过 & \resHealth\\
+真实采集 & 8 支报价、2,560 条日线与检索 & 来源可追溯、值及日期有效 & \resSearch\\
+存储与任务 & SQLite 重启、TTL、手动采集 & 数据恢复、命中及任务落库 & \resDetail\\
+构建与交互 & 生产构建、模式切换、400px 走查 & 页面可用、无横向溢出 & \resBuild\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{结论}
+系统实现“采集—清洗—存储—查询—展示”链路，兼顾真实数据与实验复现；以契约组织分工、测试和页面走查。后续可扩展更多市场，并配置持久卷保存长期历史。
+
+\noindent{\small\textbf{参考文献：}[1] React: react.dev；[2] Express: expressjs.com；[3] SQLite: sqlite.org。}
+\end{document}

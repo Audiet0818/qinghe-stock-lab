@@ -1,0 +1,248 @@
+{
+  "startedAt": "2026-12-03T12:41:59.551Z",
+  "providerInfo": {
+    "id": "tencent",
+    "name": "腾讯财经",
+    "quoteUrl": "https://qt.gtimg.cn",
+    "historyUrl": "https://web.ifzq.gtimg.cn"
+  },
+  "astocks": [
+    {
+      "symbol": "600519",
+      "name": "贵州茅台",
+      "exchange": "SSE",
+      "sector": "白酒",
+      "currency": "CNY",
+      "description": "高端酱香型白酒龙头，核心产品为飞天茅台与系列酒，渠道覆盖直销与经销网络。"
+    },
+    {
+      "symbol": "000001",
+      "name": "平安银行",
+      "exchange": "SZSE",
+      "sector": "银行",
+      "currency": "CNY",
+      "description": "全国性股份制商业银行，零售金融与供应链金融并重，网点覆盖主要城市。"
+    },
+    {
+      "symbol": "300750",
+      "name": "宁德时代",
+      "exchange": "SZSE",
+      "sector": "动力电池",
+      "currency": "CNY",
+      "description": "全球动力电池与储能系统供应商，产品覆盖乘用车、商用车与电网侧储能。"
+    },
+    {
+      "symbol": "600036",
+      "name": "招商银行",
+      "exchange": "SSE",
+      "sector": "银行",
+      "currency": "CNY",
+      "description": "零售银行标杆，财富管理与信用卡业务占比高，资产质量稳健。"
+    },
+    {
+      "symbol": "601318",
+      "name": "中国平安",
+      "exchange": "SSE",
+      "sector": "保险",
+      "currency": "CNY",
+      "description": "综合金融集团，业务覆盖寿险、财产险、银行、资管与医疗健康。"
+    },
+    {
+      "symbol": "000858",
+      "name": "五粮液",
+      "exchange": "SZSE",
+      "sector": "白酒",
+      "currency": "CNY",
+      "description": "浓香型白酒代表企业，第八代五粮液为核心单品，渠道改革持续推进。"
+    },
+    {
+      "symbol": "002594",
+      "name": "比亚迪",
+      "exchange": "SZSE",
+      "sector": "新能源汽车",
+      "currency": "CNY",
+      "description": "新能源汽车与动力电池垂直整合制造商，覆盖乘用车、商用车与电子代工。"
+    },
+    {
+      "symbol": "600900",
+      "name": "长江电力",
+      "exchange": "SSE",
+      "sector": "电力",
+      "currency": "CNY",
+      "description": "大型水电运营商，机组主要分布于长江干流，现金流稳定、股息率较高。"
+    }
+  ],
+  "quotes": [
+    {
+      "symbol": "600519",
+      "name": "贵州茅台",
+      "price": 1485,
+      "previousClose": 1481.78,
+      "open": 1477.02,
+      "high": 1485,
+      "low": 1466,
+      "volume": 2983400,
+      "marketCap": 1856371000000,
+      "change": 3.22,
+      "changePercent": 0.22,
+      "asOf": "2026-12-03T16:15:00+08:00",
+      "provider": "tencent"
+    },
+    {
+      "symbol": "000001",
+      "name": "平安银行",
+      "price": 12.1,
+      "previousClose": 12.11,
+      "open": 12.18,
+      "high": 12.2,
+      "low": 12.02,
+      "volume": 96696900,
+      "marketCap": 234812000000,
+      "change": -0.01,
+      "changePercent": -0.08,
+      "asOf": "2026-12-03T16:15:00+08:00",
+      "provider": "tencent"
+    },
+    {
+      "symbol": "300750",
+      "name": "宁德时代",
+      "price": 211.65,
+      "previousClose": 212.8,
+      "open": 210,
+      "high": 215.05,
+      "low": 210,
+      "volume": 37826400,
+      "marketCap": 979357000000,
+      "change": -1.15,
+      "changePercent": -0.54,
+      "asOf": "2026-12-03T16:14:27+08:00",
+      "provider": "tencent"
+    },
+    {
+      "symbol": "600036",
+      "name": "招商银行",
+      "price": 42.05,
+      "previousClose": 41.99,
+      "open": 41.91,
+      "high": 42.09,
+      "low": 41.65,
+      "volume": 61641500,
+      "marketCap": 1060495000000,
+      "change": 0.06,
+      "changePercent": 0.14,
+      "asOf": "2026-12-03T16:14:55+08:00",
+      "provider": "tencent"
+    },
+    {
+      "symbol": "601318",
+      "name": "中国平安",
+      "price": 55.52,
+      "previousClose": 55.56,
+      "open": 55.56,
+      "high": 55.91,
+      "low": 55.18,
+      "volume": 38943300,
+      "marketCap": 1005336000000,
+      "change": -0.04,
+      "changePercent": -0.07,
+      "asOf": "2026-12-03T16:14:54+08:00",
+      "provider": "tencent"
+    },
+    {
+      "symbol": "000858",
+      "name": "五粮液",
+      "price": 74.05,
+      "previousClose": 74.12,
+      "open": 73.85,
+      "high": 74.45,
+      "low": 73.15,
+      "volume": 17183000,
+      "marketCap": 287433000000,
+      "change": -0.07,
+      "changePercent": -0.09,
+      "asOf": "2026-12-03T16:14:45+08:00",
+      "provider": "tencent"
+    },
+    {
+      "symbol": "002594",
+      "name": "比亚迪",
+      "price": 73.57,
+      "previousClose": 73.85,
+      "open": 73.4,
+      "high": 74.51,
+      "low": 72.53,
+      "volume": 28549100,
+      "marketCap": 670752000000,
+      "change": -0.28,
+      "changePercent": -0.38,
+      "asOf": "2026-12-03T16:14:33+08:00",
+      "provider": "tencent"
+    },
+    {
+      "symbol": "600900",
+      "name": "长江电力",
+      "price": 31,
+      "previousClose": 30.94,
+      "open": 30.94,
+      "high": 31.12,
+      "low": 30.75,
+      "volume": 81041200,
+      "marketCap": 758515000000,
+      "change": 0.06,
+      "changePercent": 0.19,
+      "asOf": "2026-12-03T16:14:58+08:00",
+      "provider": "tencent"
+    }
+  ],
+  "quoteOne": {
+    "stock": {
+      "symbol": "600519",
+      "name": "贵州茅台",
+      "exchange": "SSE",
+      "sector": "白酒",
+      "currency": "CNY",
+      "price": 1485,
+      "previousClose": 1481.78,
+      "open": 1477.02,
+      "high": 1485,
+      "low": 1466,
+      "volume": 2983400,
+      "marketCap": 1856371000000,
+      "change": 3.22,
+      "changePercent": 0.22,
+      "description": "高端酱香型白酒龙头，核心产品为飞天茅台与系列酒，渠道覆盖直销与经销网络。"
+    },
+    "asOf": "2026-12-03T16:14:33+08:00",
+    "provider": "tencent"
+  },
+  "histories": {
+    "600519": {
+      "provider": "tencent",
+      "asOf": "2026-12-03T16:15:00+08:00",
+      "points": 320,
+      "first": {
+        "date": "2025-08-08",
+        "close": 1368.989
+      },
+      "last": {
+        "date": "2026-12-03",
+        "close": 1485
+      }
+    },
+    "000001": {
+      "provider": "tencent",
+      "asOf": "2026-12-03T16:15:00+08:00",
+      "points": 320,
+      "first": {
+        "date": "2025-08-08",
+        "close": 11.555
+      },
+      "last": {
+        "date": "2026-12-03",
+        "close": 12.1
+      }
+    }
+  },
+  "errors": [],
+  "finishedAt": "2026-12-03T12:42:00.162Z"
+}
