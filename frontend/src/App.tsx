@@ -9,6 +9,7 @@ import { fetchHealth } from './api';
 import { MarketPage } from './pages/MarketPage';
 import { WatchlistPage } from './pages/WatchlistPage';
 import { DataPage } from './pages/DataPage';
+import { IntelPage } from './pages/IntelPage';
 import { AboutPage } from './pages/AboutPage';
 import { MODE_LABEL } from './types';
 import type { CacheState, Mode, RangeKey, StockSummary } from './types';
@@ -16,6 +17,7 @@ import type { CacheState, Mode, RangeKey, StockSummary } from './types';
 const TITLES: Record<string, string> = {
   market: '行情概览',
   watchlist: '自选清单',
+  intel: '场外情报',
   data: '数据中心',
   about: '关于项目',
 };
@@ -125,6 +127,7 @@ export default function App() {
             isWatched={watchlist.isWatched}
             onToggleWatch={handleToggleWatch}
             onOpenWatchlist={() => navigate({ page: 'watchlist' })}
+            onOpenIntel={(query) => navigate({ page: 'intel', query })}
             mode={mode}
           />
         )}
@@ -135,6 +138,13 @@ export default function App() {
             onToggleWatch={handleToggleWatch}
             onExplore={() => goMarket('600519')}
             mode={mode}
+          />
+        )}
+        {route.page === 'intel' && (
+          <IntelPage
+            query={route.query}
+            watchSymbols={watchlist.symbols}
+            onQueryChange={(next) => navigate({ page: 'intel', query: next })}
           />
         )}
         {route.page === 'data' && <DataPage />}

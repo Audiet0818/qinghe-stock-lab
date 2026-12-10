@@ -1,6 +1,6 @@
 # 青禾行情 · QINGHE
 
-浅色、小圆角 Material 股票查询应用。React 19 + TypeScript + MUI 前端，Express 5 ESM 后端，加入真实 A 股采集、清洗、SQLite 缓存和定时任务。
+浅色、小圆角 Material 股票查询与场外情报应用。React 19 + TypeScript + MUI 前端，Express 5 ESM 后端，接入腾讯真实 A 股行情与多源真实 A 股场外信息（财经新闻、巨潮/东财公告、研报摘要），完成文本清洗、跨源去重、SQLite 结构化存储、相关性/热度排序与定时采集。
 
 ## 两种独立数据模式
 
@@ -19,7 +19,7 @@ npm run build
 npm start
 ```
 
-访问 http://localhost:8787/ ，数据中心为 http://localhost:8787/#/data 。交付包包含已构建前端，也可直接双击[启动脚本](启动青禾行情.cmd)。Express 同源托管前端产物和 API；启动后在后台预热数据，行情查询也会按需采集。
+访问 http://localhost:8787/ ，场外情报中心为 http://localhost:8787/#/intel ，数据中心为 http://localhost:8787/#/data 。交付包包含已构建前端，也可直接双击[启动脚本](启动青禾行情.cmd)。Express 同源托管前端产物和 API；启动后在后台预热数据，行情查询也会按需采集。
 
 开发时两个终端分别执行 `npm start` 与 `npm --prefix frontend run dev`，Vite 代理 `/api` 到 8787。默认 npm 源连接中断时可给安装命令追加 `--registry=https://registry.npmmirror.com`。
 

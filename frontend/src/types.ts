@@ -178,3 +178,153 @@ export const RANGE_LABEL: Record<RangeKey, string> = {
   '3M': '近三月',
   '1Y': '近一年',
 };
+
+/** 场外情报分类；all 仅用于筛选。 */
+export type IntelCategory = 'all' | 'news' | 'announcement' | 'report';
+export type IntelItemCategory = Exclude<IntelCategory, 'all'>;
+export type IntelSort = 'heat' | 'relevance' | 'time';
+
+export interface IntelItem {
+  id: string;
+  symbol?: string | null;
+  stockName?: string | null;
+  category: IntelItemCategory;
+  source: string;
+  sourceName: string;
+  mergedSources?: string[];
+  title: string;
+  rawTitle: string;
+  summary: string;
+  rawSummary: string;
+  publishedAt?: string | null;
+  rawPublishedAt?: string | null;
+  url?: string | null;
+  mediaName?: string | null;
+  author?: string | null;
+  rating?: string | null;
+  cleaningRules?: string[];
+  relevanceScore?: Numeric;
+  heatScore?: Numeric;
+  fetchedAt?: string | null;
+}
+
+export interface IntelSourceStatus {
+  id: string;
+  name: string;
+  category?: IntelItemCategory;
+  ok: boolean;
+  count?: Numeric;
+  durationMs?: Numeric;
+  statusCode?: Numeric;
+  error?: string | null;
+}
+
+export interface IntelStats {
+  rawCount?: Numeric;
+  cleanedCount?: Numeric;
+  dedupedCount?: Numeric;
+  storedCount?: Numeric;
+  byCategory?: Partial<Record<IntelItemCategory, Numeric>>;
+}
+
+export interface IntelResponse {
+  query?: string;
+  queryType?: 'symbol' | 'keyword' | 'all';
+  symbol?: string | null;
+  stockName?: string | null;
+  category?: IntelCategory;
+  sort?: IntelSort;
+  items: IntelItem[];
+  total?: Numeric;
+  stats?: IntelStats | null;
+  sourcesStatus?: IntelSourceStatus[];
+  metadata?: {
+    cache?: CacheState;
+    fetchedAt?: string | null;
+    ttlSeconds?: Numeric;
+  } | null;
+}
+
+export interface IntelStatus {
+  sources?: IntelSourceStatus[];
+  storage?: {
+    engine?: string;
+    persistent?: boolean;
+    totalItems?: Numeric;
+    totalQueries?: Numeric;
+    totalJobs?: Numeric;
+    byCategory?: Partial<Record<IntelItemCategory, Numeric>>;
+  } | null;
+  cache?: {
+    ttlSeconds?: Numeric;
+    hits?: Numeric;
+    misses?: Numeric;
+    hitRate?: Numeric;
+  } | null;
+  scheduler?: {
+    enabled?: boolean;
+    intervalSeconds?: Numeric;
+    nextRunAt?: string | null;
+    isRunning?: boolean;
+  } | null;
+  lastSuccessAt?: string | null;
+  observedAt?: string | null;
+}
+
+/** 场外采集任务与行情任务共用状态词；计数按契约可能扩展。 */
+export interface IntelJob {
+  id: string;
+  type: JobType;
+  status: JobStatus;
+  startedAt: string;
+  finishedAt?: string | null;
+  query?: string | null;
+  requestedSymbols?: string[];
+  successCount?: Numeric;
+  failureCount?: Numeric;
+  rawCount?: Numeric;
+  cleanedCount?: Numeric;
+  dedupedCount?: Numeric;
+  storedCount?: Numeric;
+  itemCount?: Numeric;
+  newCount?: Numeric;
+  symbols?: string[];
+  durationMs?: Numeric;
+  error?: string | null;
+}
+
+export interface IntelJobsResponse {
+  items: IntelJob[];
+  total?: Numeric;
+}
+
+export interface IntelCollectResponse {
+  job: IntelJob;
+  merged?: Numeric;
+  queued?: Numeric;
+}
+
+export const INTEL_CATEGORIES: IntelCategory[] = ['all', 'news', 'announcement', 'report'];
+
+export const INTEL_CATEGORY_LABEL: Record<IntelCategory, string> = {
+  all: '全部',
+  news: '财经新闻',
+  announcement: '公司公告',
+  report: '研报摘要',
+};
+
+export const INTEL_SORT_LABEL: Record<IntelSort, string> = {
+  heat: '热度排序',
+  relevance: '相关性排序',
+  time: '最新发布',
+};
+
+/** 清洗规则的中文标签；后端新增规则时回退显示原始规则名。 */
+export const CLEANING_RULE_LABEL: Record<string, string> = {
+  strip_html: '剥离 HTML 标签',
+  decode_entities: '解码 HTML 实体',
+  nfkc_whitespace: '全角空白归一',
+  remove_boilerplate: '清理冗余前缀',
+  trim_company_prefix: '清理公司名前缀',
+  normalize_time: '统一时间格式',
+};

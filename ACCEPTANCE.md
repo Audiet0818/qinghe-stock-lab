@@ -13,7 +13,7 @@
 | 任务 | 启动预热、每300秒周期采集、异步手动采集；记录状态、耗时与成功失败数量 |
 | 前端 | React19 + TypeScript + MUI；真实/演示切换，按模式分别保存自选；新增数据中心 |
 | 风格 | 浅色Material，小圆角主卡片12px、按钮8px；保持既有配色 |
-| 在线演示 | https://audiet-pc.tail743b25.ts.net/ ，数据中心 https://audiet-pc.tail743b25.ts.net/#/data |
+| 在线演示 | https://qinghe-stock-lab.onrender.com/ ，数据中心 https://qinghe-stock-lab.onrender.com/#/data；独立 Render 免费实例 |
 
 ## 自动测试与构建
 
@@ -55,7 +55,21 @@
 ## 报告、部署与协作
 
 - [一页PDF](report/main.pdf)沿用用户提供的北邮模板；含引言、方法、实验、结论与架构图。已填入张洋瀛、2023212365、指导教师李润楠；编译并渲染检查为一页。
-- 当前HTTPS演示由本机Tailscale Funnel提供，运行期间保留8787应用进程和Tailscale。
+- Render 免费云端完整验收通过：真实8支报价、2560条日线、252/5点切换与缓存命中、全量手动采集成功；[云端实测](evidence/cloud-acceptance.json)。独立运行，不依赖本机开机。
 - [Render配置](render.yaml)适合常驻调度；长期跨部署保存SQLite需挂持久卷并设置QINGHE_DB_PATH。[Vercel配置](vercel.json)提供按请求函数运行，其临时数据库不跨实例持久化，不提供常驻周期任务。
 - live-provider、live-backend、live-frontend使用opencode-go / deepseek-v4.1-flash / max；另复用live-provider做只读审计。lead负责设计、契约、源码审查和最终实测。
 - 已按提交者要求发布[代码仓库](https://github.com/Audiet0818/qinghe-stock-lab)，首个commit为a813cd5；Render免费服务已创建，腾讯同源代理日线已通过本地115项回归与云端端点探测，详见[提交清单](SUBMISSION.md)。
+
+## 阶段 2 · 真实 A 股场外信息源迭代验收（2026-12-10）
+
+| 项目 | 实现及实际观测 |
+|---|---|
+| 多源聚合 | 东方财富财经新闻（代码/关键词）、巨潮资讯官方公告（代码/关键词 + szse_stock 映射）、东方财富公告（代码）、东方财富研报摘要（代码） |
+| 文本清洗 | 剥离 HTML 标签（如 `<em>`）、解码 HTML 实体、NFKC 全角与空白归一、清理重复公司名前缀与样板词、时间统一为 ISO 8601 (+08:00)，逐条保留原始文本与清洗规则标签 |
+| 跨源去重 | 基于 `(symbol|MARKET) + 日期 + 规范化标题` SHA-256 指纹合并重复公告（如巨潮与东财同一公告合并并标注 `mergedSources`）；600519 实测原始 48 条 → 去重 11 条 → 入库 37 条 |
+| 结构化存储 | 复用 SQLite（WAL 模式），新增 `intel_items` / `intel_queries` / `intel_jobs` 三表；支持 TTL 600s 缓存、每 900s 定时采集与异步手动采集（202） |
+| 排序与前端 | 支持热度排序、相关性排序、最新发布；新增独立「场外情报」页（含全局/单条原始与清洗后并排对照）、行情页个股关联情报面板与数据中心情报概览 |
+| 回归与构建 | 后端 161 项测试全过（16 suites，0 fail）；前端 TypeScript 校验与 Vite 构建通过（972 modules）；浏览器桌面 1440px 与移动 400px 零横向溢出、Console 0 错误 0 警告 |
+
+- 实网验收记录：[intel-acceptance.json](evidence/intel-acceptance.json)
+- 界面截图证据：[600519 原始/清洗对比](evidence/intel-600519-compare.png)、[关键词白酒检索](evidence/intel-keyword-baijiu.png)、[行情页关联情报](evidence/market-600519-intel.png)、[数据中心情报概览](evidence/data-center-intel.png)、[移动端场外情报](evidence/intel-mobile.png)

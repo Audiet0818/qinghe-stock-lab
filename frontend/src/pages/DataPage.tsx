@@ -15,11 +15,11 @@ import Typography from '@mui/material/Typography';
 import BoltRounded from '@mui/icons-material/BoltRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import { PageHeader } from '../components/PageHeader';
-import { fetchDataJobs, fetchDataStatus, triggerRefresh } from '../api';
+import { fetchDataJobs, fetchDataStatus, fetchIntelJobs, fetchIntelStatus, triggerRefresh } from '../api';
 import { formatAsOf, formatClock, formatDuration, formatHitRate, formatNumber, formatTtl } from '../format';
 import { monoStack, qh } from '../theme';
-import { JOB_STATUS_LABEL, JOB_TYPE_LABEL } from '../types';
-import type { DataStatus, Job, JobStatus } from '../types';
+import { INTEL_CATEGORY_LABEL, JOB_STATUS_LABEL, JOB_TYPE_LABEL } from '../types';
+import type { DataStatus, IntelJob, IntelStatus, Job, JobStatus } from '../types';
 
 const POLL_MS = 5000;
 const WAIT_TIMEOUT_MS = 120000;
@@ -63,6 +63,9 @@ export function DataPage() {
   const [loading, setLoading] = useState(true);
   const [statusError, setStatusError] = useState<Error | null>(null);
   const [jobsError, setJobsError] = useState<Error | null>(null);
+  const [intelStatus, setIntelStatus] = useState<IntelStatus | null>(null);
+  const [intelJobs, setIntelJobs] = useState<IntelJob[]>([]);
+  const [intelError, setIntelError] = useState<Error | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -77,9 +80,11 @@ export function DataPage() {
   }, []);
 
   const load = useCallback(async (signal?: AbortSignal) => {
-    const [statusResult, jobsResult] = await Promise.allSettled([
+    const [statusResult, jobsResult, intelStatusResult, intelJobsResult] = await Promise.allSettled([
       fetchDataStatus(signal),
       fetchDataJobs(20, signal),
+      fetchIntelStatus(signal),
+      fetchIntelJobs(5, signal),
     ]);
     if (!mountedRef.current || signal?.aborted) return;
     if (statusResult.status === 'fulfilled') {
@@ -94,6 +99,17 @@ export function DataPage() {
       setJobsError(null);
     } else if (!isAbort(jobsResult.reason)) {
       setJobsError(toError(jobsResult.reason));
+    }
+    if (intelStatusResult.status === 'fulfilled') {
+      setIntelStatus(intelStatusResult.value);
+    } else if (!isAbort(intelStatusResult.reason)) {
+      setIntelError(toError(intelStatusResult.reason));
+    }
+    if (intelJobsResult.status === 'fulfilled') {
+      setIntelJobs(intelJobsResult.value.items);
+      setIntelError(null);
+    } else if (!isAbort(intelJobsResult.reason)) {
+      setIntelError(toError(intelJobsResult.reason));
     }
     setLoading(false);
   }, []);
@@ -174,6 +190,9 @@ export function DataPage() {
   const scheduler = status?.scheduler;
   const providerName = status?.provider?.name ?? '—';
   const persistentLabel = storage?.persistent ? '本地持久化' : storage ? '临时存储' : '—';
+  const intelStorage = intelStatus?.storage;
+  const intelScheduler = intelStatus?.scheduler;
+  const intelCategories = ['news', 'announcement', 'report'] as const;
 
   return (
     <Box className="qh-page">
@@ -272,6 +291,110 @@ export function DataPage() {
         </Paper>
       </Box>
 
+      <Paper
+        component="section"
+        aria-label="场外情报采集概览"
+        sx={{ mb: 2, p: { xs: 2, sm: 2.4 }, borderRadius: '12px', border: '1px solid', borderColor: qh.line, bgcolor: 'rgba(255,255,255,0.94)' }}
+      >
+        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1.2}>
+          <Stack direction="row" spacing={0.8} useFlexGap flexWrap="wrap" alignItems="center">
+            <Typography variant="h5" sx={{ color: qh.ink }}>场外情报</Typography>
+            <Chip
+              label={intelStorage?.engine ?? '—'}
+              size="small"
+              sx={{ height: 22, borderRadius: '6px', bgcolor: qh.primarySoft, color: qh.primaryDeep, fontSize: 10.5, fontWeight: 700 }}
+            />
+            <Chip
+              label={intelStorage?.persistent ? '本地持久化' : intelStorage ? '临时存储' : '存储未标注'}
+              size="small"
+              sx={{ height: 22, borderRadius: '6px', bgcolor: intelStorage?.persistent ? qh.sageSoft : qh.mist, color: intelStorage?.persistent ? qh.sageDeep : qh.muted, fontSize: 10.5, fontWeight: 650 }}
+            />
+          </Stack>
+          <Button size="small" variant="outlined" href="#/intel" sx={{ alignSelf: { xs: 'stretch', sm: 'center' }, flex: '0 0 auto' }}>
+            打开场外情报
+          </Button>
+        </Stack>
+        <Typography sx={{ fontSize: 11.5, color: qh.faint, mt: 0.3 }}>
+          新闻、公告与研报的 SQLite 库存、分类分布、定时采集和最近任务。
+        </Typography>
+
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', md: 'repeat(4, minmax(0,1fr))' }, gap: 1.4, mt: 1.6 }}>
+          <Metric label="SQLite 入库总量" value={formatNumber(intelStorage?.totalItems)} hint="全部清洗去重后的情报" />
+          <Metric label="累计查询" value={formatNumber(intelStorage?.totalQueries)} hint="检索与定向采集" />
+          <Metric label="采集任务" value={formatNumber(intelStorage?.totalJobs)} hint="含手动与定时任务" />
+          <Metric label="最近成功采集" value={formatAsOf(intelStatus?.lastSuccessAt)} hint={'观察 ' + formatClock(intelStatus?.observedAt)} />
+        </Box>
+
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0,1fr) minmax(0,1.2fr)' }, gap: 1.6, mt: 1.6 }}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ fontSize: 10.5, color: qh.faint, letterSpacing: '0.05em', mb: 0.7 }}>分类分布</Typography>
+            <Stack direction="row" spacing={0.7} useFlexGap flexWrap="wrap">
+              {intelCategories.map((category) => (
+                <Box
+                  key={category}
+                  sx={{ px: 1, py: 0.55, borderRadius: '8px', border: '1px solid', borderColor: qh.line, bgcolor: qh.surfaceSoft, minWidth: 86 }}
+                >
+                  <Typography sx={{ fontSize: 9.8, color: qh.faint }}>{INTEL_CATEGORY_LABEL[category]}</Typography>
+                  <Typography sx={{ fontSize: 14, fontWeight: 700, color: qh.ink, fontVariantNumeric: 'tabular-nums' }}>
+                    {formatNumber(intelStorage?.byCategory?.[category])}
+                  </Typography>
+                </Box>
+              ))}
+            </Stack>
+            <Typography sx={{ fontSize: 10.5, color: qh.faint, mt: 1, lineHeight: 1.7 }}>
+              定时采集：{intelScheduler?.enabled ? '已启用，每 ' + formatTtl(intelScheduler.intervalSeconds) : intelScheduler ? '未启用' : '状态未标注'}
+              {' · '}下次 {formatAsOf(intelScheduler?.nextRunAt)}
+            </Typography>
+          </Box>
+
+          <Box sx={{ minWidth: 0 }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.7 }}>
+              <Typography sx={{ fontSize: 10.5, color: qh.faint, letterSpacing: '0.05em' }}>最近任务</Typography>
+              <Typography sx={{ fontSize: 10, color: qh.faint }}>每 5 秒同步</Typography>
+            </Stack>
+            {intelJobs.length === 0 ? (
+              <Box sx={{ py: 1.2, px: 1, borderRadius: '8px', bgcolor: qh.surfaceSoft, border: '1px solid', borderColor: qh.line }}>
+                <Typography sx={{ fontSize: 11.2, color: qh.faint }}>
+                  {intelError ? '场外情报服务暂未响应，稍后自动重试。' : '还没有场外情报采集任务。'}
+                </Typography>
+              </Box>
+            ) : (
+              <Stack spacing={0.7}>
+                {intelJobs.slice(0, 3).map((job) => {
+                  const tone = statusTone(job.status);
+                  const target = job.query || ((job.requestedSymbols ?? job.symbols)?.length ? (job.requestedSymbols ?? job.symbols)!.join('、') : '全市场');
+                  return (
+                    <Stack
+                      key={job.id}
+                      direction="row"
+                      spacing={0.8}
+                      useFlexGap
+                      flexWrap="wrap"
+                      alignItems="center"
+                      sx={{ px: 1, py: 0.55, borderRadius: '8px', border: '1px solid', borderColor: qh.line, bgcolor: qh.surface, minWidth: 0 }}
+                    >
+                      <Box component="span" sx={{ px: 0.7, py: 0.1, borderRadius: '6px', bgcolor: tone.bg, color: tone.fg, fontSize: 9.8, fontWeight: 700 }}>
+                        {JOB_STATUS_LABEL[job.status]}
+                      </Box>
+                      <Typography noWrap sx={{ fontSize: 11, color: qh.inkSoft, maxWidth: { xs: '100%', sm: 160 } }}>{target}</Typography>
+                      <Typography sx={{ fontSize: 10.2, color: qh.faint, fontVariantNumeric: 'tabular-nums' }}>
+                        入库 {formatNumber(job.storedCount ?? job.itemCount ?? job.newCount)} · {formatAsOf(job.startedAt)}
+                      </Typography>
+                    </Stack>
+                  );
+                })}
+              </Stack>
+            )}
+          </Box>
+        </Box>
+
+        {intelError && intelStatus && (
+          <Typography sx={{ fontSize: 10.5, color: qh.amber, mt: 1 }}>
+            情报任务刷新失败：{intelError.message}
+          </Typography>
+        )}
+      </Paper>
+
       <Paper sx={{ borderRadius: '12px', border: '1px solid', borderColor: qh.line, overflow: 'hidden', bgcolor: 'rgba(255,255,255,0.94)' }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1.2} sx={{ px: { xs: 2, sm: 2.4 }, pt: 2.2, pb: 1.6 }}>
           <Box>
@@ -361,7 +484,7 @@ export function DataPage() {
         )}
 
         <Box sx={{ px: { xs: 2, sm: 2.4 }, py: 1.2, borderTop: '1px solid', borderColor: qh.line, display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'space-between' }}>
-          <Typography sx={{ fontSize: 10.5, color: qh.faint, fontFamily: monoStack }}>GET /api/data/status · GET /api/data/jobs · POST /api/data/refresh</Typography>
+          <Typography sx={{ fontSize: 10.5, color: qh.faint, fontFamily: monoStack }}>GET /api/data/status · /api/data/jobs · POST /api/data/refresh · /api/intel/status</Typography>
           <Typography sx={{ fontSize: 10.5, color: qh.faint }}>最近观察 {formatClock(status?.observedAt)}</Typography>
         </Box>
       </Paper>

@@ -1,6 +1,12 @@
 import type {
   DataStatus,
   HealthResponse,
+  IntelCategory,
+  IntelCollectResponse,
+  IntelJobsResponse,
+  IntelResponse,
+  IntelSort,
+  IntelStatus,
   JobsResponse,
   Mode,
   RangeKey,
@@ -42,7 +48,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiError('行情接口暂时没有响应，请稍后重试', 'NETWORK_ERROR', 0);
+    throw new ApiError('数据接口暂时没有响应，请稍后重试', 'NETWORK_ERROR', 0);
   }
 
   let payload: unknown = null;
@@ -55,7 +61,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (!response.ok) {
     const body = payload as { error?: { code?: string; message?: string } } | null;
     throw new ApiError(
-      body?.error?.message || '行情数据读取失败，请稍后重试',
+      body?.error?.message || '数据读取失败，请稍后重试',
       body?.error?.code || 'HTTP_' + response.status,
       response.status,
     );
@@ -96,5 +102,41 @@ export function triggerRefresh(symbols?: string[], signal?: AbortSignal) {
     signal,
     method: 'POST',
     body: symbols && symbols.length ? { symbols } : {},
+  });
+}
+
+export interface IntelQueryOptions {
+  q?: string;
+  category?: IntelCategory;
+  sort?: IntelSort;
+  refresh?: boolean;
+  limit?: number;
+}
+
+export function fetchIntel(options: IntelQueryOptions = {}, signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  const query = options.q?.trim();
+  if (query) params.set('q', query);
+  if (options.category) params.set('category', options.category);
+  if (options.sort) params.set('sort', options.sort);
+  if (options.refresh) params.set('refresh', '1');
+  if (options.limit) params.set('limit', String(options.limit));
+  const suffix = params.toString();
+  return request<IntelResponse>('/intel' + (suffix ? '?' + suffix : ''), { signal });
+}
+
+export function fetchIntelStatus(signal?: AbortSignal) {
+  return request<IntelStatus>('/intel/status', { signal });
+}
+
+export function fetchIntelJobs(limit = 20, signal?: AbortSignal) {
+  return request<IntelJobsResponse>('/intel/jobs?limit=' + limit, { signal });
+}
+
+export function triggerIntelCollect(body: { query?: string; symbols?: string[] } = {}, signal?: AbortSignal) {
+  return request<IntelCollectResponse>('/intel/collect', {
+    signal,
+    method: 'POST',
+    body,
   });
 }

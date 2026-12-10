@@ -1,0 +1,213 @@
+{
+  "passed": true,
+  "base": "http://127.0.0.1:8787",
+  "testedAt": "2026-12-10T12:54:02.318Z",
+  "stock600519": {
+    "freshMs": 185,
+    "cachedMs": 2,
+    "cacheHit": "hit",
+    "itemCount": 20,
+    "stats": {
+      "rawCount": 48,
+      "cleanedCount": 48,
+      "dedupedCount": 11,
+      "storedCount": 37,
+      "byCategory": {
+        "news": 12,
+        "announcement": 13,
+        "report": 12
+      }
+    },
+    "sourcesStatus": [
+      {
+        "id": "eastmoney_news",
+        "name": "东方财富财经新闻",
+        "category": "news",
+        "ok": true,
+        "count": 12,
+        "durationMs": 81,
+        "statusCode": 200,
+        "error": null
+      },
+      {
+        "id": "cninfo_ann",
+        "name": "巨潮资讯公告",
+        "category": "announcement",
+        "ok": true,
+        "count": 12,
+        "durationMs": 156,
+        "statusCode": 200,
+        "error": null
+      },
+      {
+        "id": "eastmoney_ann",
+        "name": "东方财富公告",
+        "category": "announcement",
+        "ok": true,
+        "count": 12,
+        "durationMs": 102,
+        "statusCode": 200,
+        "error": null
+      },
+      {
+        "id": "eastmoney_report",
+        "name": "东方财富研报",
+        "category": "report",
+        "ok": true,
+        "count": 12,
+        "durationMs": 136,
+        "statusCode": 200,
+        "error": null
+      }
+    ],
+    "sampleComparison": {
+      "id": "25742ea0df52f683faec318c",
+      "source": "eastmoney_news",
+      "mergedSources": [
+        "eastmoney_news"
+      ],
+      "rawTitle": "白酒概念上涨3.<em>1</em>8%，<em>6</em>股主力资金净流入超亿元",
+      "title": "白酒概念上涨3.18%,6股主力资金净流入超亿元",
+      "rawPublishedAt": "2026-12-10 17:47:00",
+      "publishedAt": "2026-12-10T17:47:00+08:00",
+      "cleaningRules": [
+        "strip_html",
+        "nfkc_whitespace",
+        "normalize_time"
+      ],
+      "relevanceScore": 60,
+      "heatScore": 83
+    }
+  },
+  "keywordBaijiu": {
+    "ms": 105,
+    "queryType": "keyword",
+    "itemCount": 15,
+    "stats": {
+      "rawCount": 24,
+      "cleanedCount": 24,
+      "dedupedCount": 0,
+      "storedCount": 24,
+      "byCategory": {
+        "news": 12,
+        "announcement": 12,
+        "report": 0
+      }
+    },
+    "sourcesStatus": [
+      {
+        "id": "eastmoney_news",
+        "name": "东方财富财经新闻",
+        "category": "news",
+        "ok": true,
+        "count": 12,
+        "durationMs": 72,
+        "statusCode": 200,
+        "error": null
+      },
+      {
+        "id": "cninfo_ann",
+        "name": "巨潮资讯公告",
+        "category": "announcement",
+        "ok": true,
+        "count": 12,
+        "durationMs": 100,
+        "statusCode": 200,
+        "error": null
+      }
+    ]
+  },
+  "stock300750": {
+    "ms": 1,
+    "itemCount": 15
+  },
+  "manualCollectJob": {
+    "id": "a0736bb2-2760-4e7e-921d-3cde2cd12127",
+    "type": "manual",
+    "status": "success",
+    "startedAt": "2026-12-10T12:54:01.501Z",
+    "finishedAt": "2026-12-10T12:54:01.656Z",
+    "query": "000001",
+    "symbols": [
+      "000001"
+    ],
+    "successCount": 1,
+    "failureCount": 0,
+    "itemCount": 41,
+    "newCount": 41,
+    "durationMs": 155,
+    "error": null,
+    "stats": {
+      "targets": [
+        {
+          "key": "symbol:000001",
+          "ok": true,
+          "skipped": false,
+          "storedCount": 41
+        }
+      ]
+    }
+  },
+  "status": {
+    "sources": [
+      {
+        "id": "eastmoney_news",
+        "name": "东方财富财经新闻",
+        "category": "news",
+        "supportsKeyword": true,
+        "supportsSymbol": true,
+        "endpoint": "https://search-api-web.eastmoney.com/search/jsonp"
+      },
+      {
+        "id": "cninfo_ann",
+        "name": "巨潮资讯公告",
+        "category": "announcement",
+        "supportsKeyword": true,
+        "supportsSymbol": true,
+        "endpoint": "https://www.cninfo.com.cn/new/hisAnnouncement/query"
+      },
+      {
+        "id": "eastmoney_ann",
+        "name": "东方财富公告",
+        "category": "announcement",
+        "supportsKeyword": false,
+        "supportsSymbol": true,
+        "endpoint": "https://np-anotice-stock.eastmoney.com/api/security/ann"
+      },
+      {
+        "id": "eastmoney_report",
+        "name": "东方财富研报",
+        "category": "report",
+        "supportsKeyword": false,
+        "supportsSymbol": true,
+        "endpoint": "https://reportapi.eastmoney.com/report/list"
+      }
+    ],
+    "storage": {
+      "engine": "SQLite",
+      "persistent": true,
+      "totalItems": 150,
+      "totalQueries": 4,
+      "totalJobs": 4,
+      "byCategory": {
+        "news": 48,
+        "announcement": 72,
+        "report": 30
+      }
+    },
+    "cache": {
+      "ttlSeconds": 600,
+      "hits": 2,
+      "misses": 2,
+      "hitRate": 0.5
+    },
+    "scheduler": {
+      "enabled": true,
+      "intervalSeconds": 900,
+      "nextRunAt": "2026-12-10T13:08:48.961Z",
+      "isRunning": false
+    },
+    "lastSuccessAt": "2026-12-10T12:54:01.653Z",
+    "observedAt": "2026-12-10T12:54:02.318Z"
+  }
+}

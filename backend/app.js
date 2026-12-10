@@ -76,6 +76,11 @@ const LIVE_DISABLED = Object.freeze({
   message: '实时行情未启用',
 });
 
+const INTEL_DISABLED = Object.freeze({
+  code: 'INTEL_DISABLED',
+  message: '场外信息未启用',
+});
+
 const INVALID_JSON = Object.freeze({
   code: 'INVALID_JSON',
   message: '请求体不是有效的 JSON',
@@ -248,6 +253,52 @@ export function createApp(options = {}) {
     },
   };
 
+  // 场外信息同样按应用实例懒加载：demo 请求不会加载 provider / SQLite。
+  const intelOptions = { ...(options.intelOptions ?? {}) };
+  if (options.intelProvider !== undefined) {
+    intelOptions.provider = options.intelProvider;
+  }
+  if (options.intelCleaner !== undefined) {
+    intelOptions.cleaner = options.intelCleaner;
+  }
+  if (options.intelDbPath !== undefined) {
+    intelOptions.dbPath = options.intelDbPath;
+  }
+  if (options.now !== undefined) {
+    intelOptions.now = options.now;
+  }
+
+  const intel = {
+    enabled: options.intel !== false,
+    promise: null,
+    service: null,
+    handlers: null,
+    load() {
+      if (!this.enabled) {
+        return Promise.reject(Object.assign(new Error(INTEL_DISABLED.message), {
+          status: 503,
+          code: INTEL_DISABLED.code,
+        }));
+      }
+      if (this.promise === null) {
+        this.promise = import('./intel/index.js')
+          .then(async (module) => {
+            const service = await module.createDefaultIntelService(intelOptions);
+            this.service = service;
+            this.handlers = module.createIntelHandlers(service);
+            return this.handlers;
+          })
+          .catch((error) => {
+            this.promise = null;
+            this.service = null;
+            this.handlers = null;
+            throw error;
+          });
+      }
+      return this.promise;
+    },
+  };
+
   const liveRoute = (name) => (req, res, next) => {
     live.load()
       .then((handlers) => handlers[name](req, res))
@@ -255,6 +306,20 @@ export function createApp(options = {}) {
         if (error && Number.isInteger(error.status)) {
           res.status(error.status).json({
             error: { code: error.code ?? 'LIVE_UNAVAILABLE', message: error.message },
+          });
+          return;
+        }
+        next(error);
+      });
+  };
+
+  const intelRoute = (name) => (req, res, next) => {
+    intel.load()
+      .then((handlers) => handlers[name](req, res))
+      .catch((error) => {
+        if (error && Number.isInteger(error.status)) {
+          res.status(error.status).json({
+            error: { code: error.code ?? 'INTEL_UNAVAILABLE', message: error.message },
           });
           return;
         }
@@ -279,6 +344,24 @@ export function createApp(options = {}) {
   app.get('/api/data/status', liveStatus);
   app.get('/api/data/jobs', liveJobs);
   app.post('/api/data/refresh', liveRefresh);
+
+  // 场外信息接口与行情接口各自懒加载；demo 股票/健康检查不会触发 SQLite。
+  const intelGet = intelRoute('getIntel');
+  const intelStatus = intelRoute('status');
+  const intelJobs = intelRoute('jobs');
+  const intelCollect = intelRoute('collect');
+
+  app.use('/api/intel', (req, res, next) => {
+    if (!intel.enabled) {
+      res.status(503).json({ error: INTEL_DISABLED });
+      return;
+    }
+    next();
+  });
+  app.get('/api/intel/status', intelStatus);
+  app.get('/api/intel/jobs', intelJobs);
+  app.post('/api/intel/collect', intelCollect);
+  app.get('/api/intel', intelGet);
 
   app.get('/api/health', (req, res, next) => {
     const mode = readMode(req);
@@ -387,6 +470,23 @@ export function createApp(options = {}) {
       live.service = null;
       live.handlers = null;
       live.promise = null;
+      if (service) {
+        await service.close();
+      }
+    },
+  };
+
+  app.locals.intelApi = {
+    enabled: intel.enabled,
+    async getService() {
+      await intel.load();
+      return intel.service;
+    },
+    async close() {
+      const service = intel.service;
+      intel.service = null;
+      intel.handlers = null;
+      intel.promise = null;
       if (service) {
         await service.close();
       }

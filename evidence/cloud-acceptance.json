@@ -1,0 +1,111 @@
+{
+  "observedAt": "2026-12-03T15:38:34.956Z",
+  "base": "https://qinghe-stock-lab.onrender.com",
+  "checks": [
+    "demo12",
+    "live8",
+    "real252And5CacheHit"
+  ],
+  "health": {
+    "status": 200,
+    "body": {
+      "status": "ok",
+      "service": "qinghe-api",
+      "mode": "live",
+      "dataSource": "tencent",
+      "provider": {
+        "id": "tencent",
+        "name": "腾讯财经",
+        "quoteUrl": "https://qt.gtimg.cn",
+        "historyUrl": "https://proxy.finance.qq.com"
+      },
+      "asOf": "2026-12-03T16:15:00+08:00",
+      "metadata": {
+        "fetchedAt": "2026-12-03T15:37:52.674Z",
+        "provider": "tencent"
+      },
+      "storage": {
+        "engine": "SQLite",
+        "persistent": false,
+        "stocks": 8,
+        "quotes": 8,
+        "historyPoints": 2560,
+        "jobs": 1
+      },
+      "scheduler": {
+        "enabled": true,
+        "intervalSeconds": 300,
+        "nextRunAt": "2026-12-03T15:42:51.093Z",
+        "isRunning": false,
+        "queued": false
+      }
+    }
+  },
+  "detail": {
+    "price": 1485,
+    "asOf": "2026-12-03T16:14:33+08:00",
+    "historyPoints": 252,
+    "metadata": {
+      "cache": "hit",
+      "fetchedAt": "2026-12-03T15:37:51.169Z",
+      "provider": "tencent"
+    }
+  },
+  "job": {
+    "id": "1a8cbe11-2f57-4b3c-8aaa-6255abc5f150",
+    "type": "manual",
+    "status": "success",
+    "startedAt": "2026-12-03T15:38:37.264Z",
+    "finishedAt": "2026-12-03T15:38:37.725Z",
+    "requestedSymbols": [
+      "600519",
+      "000001",
+      "300750",
+      "600036",
+      "601318",
+      "000858",
+      "002594",
+      "600900"
+    ],
+    "successCount": 8,
+    "failureCount": 0,
+    "quoteCount": 8,
+    "historyCount": 2560,
+    "durationMs": 461,
+    "error": null
+  },
+  "status": {
+    "provider": {
+      "id": "tencent",
+      "name": "腾讯财经",
+      "quoteUrl": "https://qt.gtimg.cn",
+      "historyUrl": "https://proxy.finance.qq.com"
+    },
+    "storage": {
+      "engine": "SQLite",
+      "persistent": false,
+      "stocks": 8,
+      "quotes": 8,
+      "historyPoints": 2560,
+      "jobs": 2
+    },
+    "cache": {
+      "quoteTtlSeconds": 60,
+      "historyTtlSeconds": 21600,
+      "hits": 3,
+      "misses": 0,
+      "hitRate": 1
+    },
+    "scheduler": {
+      "enabled": true,
+      "intervalSeconds": 300,
+      "nextRunAt": "2026-12-03T15:42:51.093Z",
+      "isRunning": false,
+      "queued": false
+    },
+    "lastSuccessAt": "2026-12-03T15:38:37.725Z",
+    "lastAttemptAt": "2026-12-03T15:38:37.264Z",
+    "observedAt": "2026-12-03T15:38:39.468Z"
+  },
+  "passed": true
+}

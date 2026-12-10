@@ -7,6 +7,7 @@ import Paper from '@mui/material/Paper';
 import Chip from '@mui/material/Chip';
 import ShowChartRounded from '@mui/icons-material/ShowChartRounded';
 import StarOutlineRounded from '@mui/icons-material/StarOutlineRounded';
+import ArticleRounded from '@mui/icons-material/ArticleRounded';
 import StorageRounded from '@mui/icons-material/StorageRounded';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import { ModeSwitch } from './ModeSwitch';
@@ -28,6 +29,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { key: 'market', label: '行情概览', icon: ShowChartRounded },
   { key: 'watchlist', label: '自选清单', icon: StarOutlineRounded },
+  { key: 'intel', label: '场外情报', icon: ArticleRounded },
   { key: 'data', label: '数据中心', icon: StorageRounded },
   { key: 'about', label: '关于项目', icon: InfoOutlined },
 ];
@@ -275,15 +277,16 @@ export function AppShell({
                 sx={{
                   flex: 1,
                   minWidth: 0,
-                  py: 0.8,
+                  py: 0.7,
+                  px: 0.2,
                   flexDirection: 'column',
-                  gap: 0.3,
+                  gap: 0.25,
                   color: active ? qh.primaryDeep : qh.muted,
                 }}
               >
                 <Box
                   sx={{
-                    px: 1.4,
+                    px: 1.1,
                     py: 0.4,
                     borderRadius: '8px',
                     bgcolor: active ? qh.primarySoft : 'transparent',
@@ -309,7 +312,7 @@ export function AppShell({
                     />
                   )}
                 </Box>
-                <Typography component="span" noWrap sx={{ fontSize: 10, fontWeight: active ? 700 : 550, maxWidth: '100%' }}>
+                <Typography component="span" noWrap sx={{ fontSize: 9.5, lineHeight: 1.35, fontWeight: active ? 700 : 550, maxWidth: '100%' }}>
                   {item.label}
                 </Typography>
               </ButtonBase>

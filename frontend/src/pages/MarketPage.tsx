@@ -6,6 +6,7 @@ import { StockHero } from '../components/StockHero';
 import { StockList } from '../components/StockList';
 import { MarketPulse } from '../components/MarketPulse';
 import { WatchlistCard } from '../components/WatchlistCard';
+import { StockIntelPanel } from '../components/StockIntelPanel';
 import { fetchStocks } from '../api';
 import { useCatalog } from '../hooks/useCatalog';
 import { useStockDetail } from '../hooks/useStockDetail';
@@ -21,6 +22,7 @@ interface MarketPageProps {
   isWatched: (symbol: string) => boolean;
   onToggleWatch: (stock: StockSummary) => void;
   onOpenWatchlist: () => void;
+  onOpenIntel: (query: string) => void;
   mode: Mode;
 }
 
@@ -36,6 +38,7 @@ export function MarketPage({
   isWatched,
   onToggleWatch,
   onOpenWatchlist,
+  onOpenIntel,
   mode,
 }: MarketPageProps) {
   const catalog = useCatalog(mode);
@@ -182,6 +185,14 @@ export function MarketPage({
           cache={detail.data?.metadata?.cache ?? cache}
         />
       </Box>
+
+      {mode === 'live' && (
+        <StockIntelPanel
+          symbol={effectiveSymbol}
+          stockName={detail.data?.stock.name}
+          onOpenAll={onOpenIntel}
+        />
+      )}
 
       <Box
         sx={{
