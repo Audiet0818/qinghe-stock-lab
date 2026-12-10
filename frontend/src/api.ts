@@ -1,5 +1,6 @@
 import type {
   DataStatus,
+  FactorFilter,
   HealthResponse,
   IntelCategory,
   IntelCollectResponse,
@@ -9,6 +10,7 @@ import type {
   IntelStatus,
   JobsResponse,
   Mode,
+  SentimentFilter,
   RangeKey,
   RefreshResponse,
   StockResponse,
@@ -108,6 +110,8 @@ export function triggerRefresh(symbols?: string[], signal?: AbortSignal) {
 export interface IntelQueryOptions {
   q?: string;
   category?: IntelCategory;
+  sentiment?: SentimentFilter;
+  factor?: FactorFilter;
   sort?: IntelSort;
   refresh?: boolean;
   limit?: number;
@@ -118,11 +122,21 @@ export function fetchIntel(options: IntelQueryOptions = {}, signal?: AbortSignal
   const query = options.q?.trim();
   if (query) params.set('q', query);
   if (options.category) params.set('category', options.category);
+  if (options.sentiment && options.sentiment !== 'all') params.set('sentiment', options.sentiment);
+  if (options.factor && options.factor !== 'all') params.set('factor', options.factor);
   if (options.sort) params.set('sort', options.sort);
   if (options.refresh) params.set('refresh', '1');
   if (options.limit) params.set('limit', String(options.limit));
   const suffix = params.toString();
   return request<IntelResponse>('/intel' + (suffix ? '?' + suffix : ''), { signal });
+}
+
+export function fetchIntelRadar(options: { limit?: number; refresh?: boolean } = {}, signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  if (options.limit) params.set('limit', String(options.limit));
+  if (options.refresh) params.set('refresh', '1');
+  const suffix = params.toString();
+  return request<IntelResponse>('/intel/radar' + (suffix ? '?' + suffix : ''), { signal });
 }
 
 export function fetchIntelStatus(signal?: AbortSignal) {

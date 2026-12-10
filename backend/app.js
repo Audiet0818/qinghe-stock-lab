@@ -264,6 +264,9 @@ export function createApp(options = {}) {
   if (options.intelDbPath !== undefined) {
     intelOptions.dbPath = options.intelDbPath;
   }
+  if (options.intelSentiment !== undefined) {
+    intelOptions.sentiment = options.intelSentiment;
+  }
   if (options.now !== undefined) {
     intelOptions.now = options.now;
   }
@@ -347,6 +350,7 @@ export function createApp(options = {}) {
 
   // 场外信息接口与行情接口各自懒加载；demo 股票/健康检查不会触发 SQLite。
   const intelGet = intelRoute('getIntel');
+  const intelRadar = intelRoute('radar');
   const intelStatus = intelRoute('status');
   const intelJobs = intelRoute('jobs');
   const intelCollect = intelRoute('collect');
@@ -358,6 +362,7 @@ export function createApp(options = {}) {
     }
     next();
   });
+  app.get('/api/intel/radar', intelRadar);
   app.get('/api/intel/status', intelStatus);
   app.get('/api/intel/jobs', intelJobs);
   app.post('/api/intel/collect', intelCollect);

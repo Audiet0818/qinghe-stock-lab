@@ -24,6 +24,15 @@ import type { DataStatus, IntelJob, IntelStatus, Job, JobStatus } from '../types
 const POLL_MS = 5000;
 const WAIT_TIMEOUT_MS = 120000;
 const TERMINAL: JobStatus[] = ['success', 'partial', 'failed'];
+const INTEL_SOURCE_BASE = [
+  { id: 'eastmoney_news', name: '东方财富新闻' },
+  { id: 'cninfo_ann', name: '巨潮公告' },
+  { id: 'eastmoney_ann', name: '东财公告' },
+  { id: 'eastmoney_report', name: '东财研报' },
+  { id: 'sina_flash', name: '新浪 7×24' },
+  { id: 'eastmoney_flash', name: '东财快讯' },
+  { id: 'eastmoney_guba', name: '东财股吧' },
+] as const;
 
 function isAbort(reason: unknown) {
   return reason instanceof DOMException && reason.name === 'AbortError';
@@ -44,6 +53,16 @@ function statusTone(status: JobStatus) {
   if (status === 'partial') return { bg: 'rgba(169,118,42,0.14)', fg: qh.amber };
   if (status === 'failed') return { bg: qh.upSoft, fg: qh.up };
   return { bg: qh.primarySoft, fg: qh.primaryDeep };
+}
+
+function ratioPercent(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return 0;
+  return Math.min(100, value <= 1 ? value * 100 : value);
+}
+
+function countPercent(value: unknown, total: number) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || total <= 0) return 0;
+  return Math.min(100, (value / total) * 100);
 }
 
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -107,9 +126,11 @@ export function DataPage() {
     }
     if (intelJobsResult.status === 'fulfilled') {
       setIntelJobs(intelJobsResult.value.items);
-      setIntelError(null);
     } else if (!isAbort(intelJobsResult.reason)) {
       setIntelError(toError(intelJobsResult.reason));
+    }
+    if (intelStatusResult.status === 'fulfilled' && intelJobsResult.status === 'fulfilled') {
+      setIntelError(null);
     }
     setLoading(false);
   }, []);
@@ -192,7 +213,34 @@ export function DataPage() {
   const persistentLabel = storage?.persistent ? '本地持久化' : storage ? '临时存储' : '—';
   const intelStorage = intelStatus?.storage;
   const intelScheduler = intelStatus?.scheduler;
-  const intelCategories = ['news', 'announcement', 'report'] as const;
+  const intelCategories = ['news', 'flash', 'social', 'announcement', 'report'] as const;
+  const intelSourceRows = [
+    ...INTEL_SOURCE_BASE.map((base) => ({
+      id: base.id,
+      name: base.name,
+      status: intelStatus?.sources?.find((source) => source.id === base.id),
+    })),
+    ...(intelStatus?.sources ?? [])
+      .filter((source) => !INTEL_SOURCE_BASE.some((base) => base.id === source.id))
+      .map((source) => ({ id: source.id, name: source.name, status: source })),
+  ];
+  const intelSourceCount = intelSourceRows.length;
+  const intelSentiment = intelStatus?.sentimentDistribution;
+  const intelSentimentTotal = [
+    intelSentiment?.bullish,
+    intelSentiment?.bearish,
+    intelSentiment?.mixed,
+    intelSentiment?.neutral,
+  ].reduce<number>((sum, value) => sum + (typeof value === 'number' && Number.isFinite(value) ? value : 0), 0);
+  const intelSentimentRows = [
+    { label: '看多', value: intelSentiment?.bullish, ratio: intelSentiment?.bullishRatio, color: qh.up },
+    { label: '看空', value: intelSentiment?.bearish, ratio: intelSentiment?.bearishRatio, color: qh.down },
+    { label: '分歧', value: intelSentiment?.mixed, ratio: null, color: qh.amber },
+    { label: '中性', value: intelSentiment?.neutral, ratio: null, color: qh.muted },
+  ].map((entry) => ({
+    ...entry,
+    percent: entry.ratio != null ? ratioPercent(entry.ratio) : countPercent(entry.value, intelSentimentTotal),
+  }));
 
   return (
     <Box className="qh-page">
@@ -309,13 +357,26 @@ export function DataPage() {
               size="small"
               sx={{ height: 22, borderRadius: '6px', bgcolor: intelStorage?.persistent ? qh.sageSoft : qh.mist, color: intelStorage?.persistent ? qh.sageDeep : qh.muted, fontSize: 10.5, fontWeight: 650 }}
             />
+            <Chip
+              label={formatNumber(intelSourceCount) + ' 个真实源'}
+              size="small"
+              sx={{ height: 22, borderRadius: '6px', bgcolor: qh.surfaceSoft, color: qh.sageDeep, border: '1px solid', borderColor: qh.line, fontSize: 10.5, fontWeight: 650 }}
+            />
+            {intelError && (
+              <Chip
+                label="情报接口重试中"
+                size="small"
+                title={intelError.message}
+                sx={{ height: 22, borderRadius: '6px', bgcolor: 'rgba(169,118,42,0.12)', color: qh.amber, fontSize: 10.5, fontWeight: 650 }}
+              />
+            )}
           </Stack>
           <Button size="small" variant="outlined" href="#/intel" sx={{ alignSelf: { xs: 'stretch', sm: 'center' }, flex: '0 0 auto' }}>
             打开场外情报
           </Button>
         </Stack>
         <Typography sx={{ fontSize: 11.5, color: qh.faint, mt: 0.3 }}>
-          新闻、公告与研报的 SQLite 库存、分类分布、定时采集和最近任务。
+          7 个真实源的快讯、新闻、公告、研报与股吧舆情库存、分类分布、情绪结构、定时采集和最近任务。
         </Typography>
 
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', md: 'repeat(4, minmax(0,1fr))' }, gap: 1.4, mt: 1.6 }}>
@@ -323,6 +384,88 @@ export function DataPage() {
           <Metric label="累计查询" value={formatNumber(intelStorage?.totalQueries)} hint="检索与定向采集" />
           <Metric label="采集任务" value={formatNumber(intelStorage?.totalJobs)} hint="含手动与定时任务" />
           <Metric label="最近成功采集" value={formatAsOf(intelStatus?.lastSuccessAt)} hint={'观察 ' + formatClock(intelStatus?.observedAt)} />
+        </Box>
+
+        <Box sx={{ mt: 1.6 }}>
+          <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+            <Typography sx={{ fontSize: 10.5, color: qh.faint, letterSpacing: '0.05em' }}>真实源状态</Typography>
+            <Typography sx={{ fontSize: 10, color: qh.faint, fontVariantNumeric: 'tabular-nums' }}>
+              {formatNumber(intelSourceCount)} 个源 · 每 5 秒同步
+            </Typography>
+          </Stack>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', sm: 'repeat(4, minmax(0,1fr))', lg: 'repeat(7, minmax(0,1fr))' },
+              gap: 0.65,
+              mt: 0.65,
+            }}
+          >
+            {intelSourceRows.map((row) => {
+              const source = row.status as (typeof row.status & { supportsKeyword?: boolean; supportsSymbol?: boolean }) | undefined;
+              const hasProbe = typeof source?.ok === 'boolean';
+              const ok = hasProbe ? source?.ok === true : Boolean(source);
+              const primaryText = !source
+                ? '—'
+                : hasProbe
+                  ? (ok ? formatNumber(source.count) + ' 条' : '异常')
+                  : '已接入';
+              const subText = !source
+                ? '尚未返回'
+                : hasProbe
+                  ? (ok ? formatDuration(source.durationMs) : '源站异常')
+                  : source.supportsKeyword
+                    ? '代码 · 关键词'
+                    : '个股代码';
+              return (
+                <Box
+                  key={row.id}
+                  title={source?.error ?? undefined}
+                  sx={{ px: 0.8, py: 0.6, borderRadius: '8px', border: '1px solid', borderColor: qh.line, bgcolor: ok ? qh.surface : qh.surfaceSoft, minWidth: 0 }}
+                >
+                  <Stack direction="row" spacing={0.4} alignItems="center" sx={{ minWidth: 0 }}>
+                    <Box component="span" sx={{ width: 6, height: 6, borderRadius: '6px', bgcolor: source ? (ok ? qh.sage : qh.up) : qh.lineStrong, flex: '0 0 auto' }} />
+                    <Typography noWrap sx={{ fontSize: 9.7, color: qh.inkSoft, minWidth: 0 }}>{row.name}</Typography>
+                  </Stack>
+                  <Typography sx={{ fontSize: 12.8, lineHeight: 1.5, fontWeight: 700, color: ok ? qh.ink : source ? qh.up : qh.faint, fontVariantNumeric: 'tabular-nums' }}>
+                    {primaryText}
+                  </Typography>
+                  <Typography sx={{ fontSize: 9.3, color: qh.faint, fontVariantNumeric: 'tabular-nums' }}>
+                    {subText}
+                  </Typography>
+                </Box>
+              );
+            })}
+          </Box>
+        </Box>
+
+        <Box sx={{ mt: 1.6 }}>
+          <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+            <Typography sx={{ fontSize: 10.5, color: qh.faint, letterSpacing: '0.05em' }}>库内多空分布</Typography>
+            <Typography sx={{ fontSize: 10, color: qh.faint, fontVariantNumeric: 'tabular-nums' }}>
+              {intelSentimentTotal > 0 ? '共 ' + formatNumber(intelSentimentTotal) + ' 条' : '—'}
+            </Typography>
+          </Stack>
+          <Box sx={{ display: 'flex', height: 9, mt: 0.6, borderRadius: '6px', overflow: 'hidden', bgcolor: qh.mist }}>
+            {intelSentimentTotal > 0 && intelSentimentRows.map((row) => (
+              row.percent > 0 ? <Box key={row.label} sx={{ width: row.percent + '%', bgcolor: row.color }} /> : null
+            ))}
+          </Box>
+          <Stack direction="row" spacing={1.1} useFlexGap flexWrap="wrap" sx={{ mt: 0.6 }}>
+            {intelSentimentRows.map((row) => (
+              <Stack key={row.label} direction="row" spacing={0.45} alignItems="center">
+                <Box component="span" sx={{ width: 6, height: 6, borderRadius: '6px', bgcolor: row.color, flex: '0 0 auto' }} />
+                <Typography sx={{ fontSize: 10.2, color: qh.muted }}>
+                  {row.label} {formatNumber(row.value)}
+                </Typography>
+                {intelSentimentTotal > 0 && (
+                  <Typography sx={{ fontSize: 9.6, color: qh.faint, fontVariantNumeric: 'tabular-nums' }}>
+                    {Math.round(row.percent)}%
+                  </Typography>
+                )}
+              </Stack>
+            ))}
+          </Stack>
         </Box>
 
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0,1fr) minmax(0,1.2fr)' }, gap: 1.6, mt: 1.6 }}>

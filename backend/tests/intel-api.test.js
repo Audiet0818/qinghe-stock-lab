@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { createApp } from '../app.js';
 import * as cleaner from '../intel/cleaner.js';
+import { FACTOR_CATALOG, summarizeSentiment } from '../intel/sentiment.js';
 
 function tempDatabase() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qinghe-intel-api-'));
@@ -81,6 +82,33 @@ function createFakeProvider() {
   };
 }
 
+function createFakeSentiment() {
+  return {
+    FACTOR_CATALOG,
+    analyzeSentiment(item) {
+      if (item.externalId === 'api-1') {
+        return {
+          score: 42, label: 'bullish', confidence: 80, intensity: 'medium',
+          factors: ['macro_policy'], entities: ['贵州茅台'],
+          signals: [{ term: '回暖', polarity: 'bullish', weight: 12, factor: 'macro_policy', negated: false }],
+          transmission: [],
+        };
+      }
+      if (item.externalId === 'api-2') {
+        return {
+          score: -30, label: 'bearish', confidence: 70, intensity: 'medium',
+          factors: ['geopolitics'], entities: [], signals: [], transmission: [],
+        };
+      }
+      return {
+        score: 0, label: 'neutral', confidence: 0, intensity: 'low',
+        factors: [], entities: [], signals: [], transmission: [],
+      };
+    },
+    summarizeSentiment,
+  };
+}
+
 async function startApp(t, options = {}) {
   const database = tempDatabase();
   const provider = options.provider ?? createFakeProvider();
@@ -89,6 +117,7 @@ async function startApp(t, options = {}) {
     live: false,
     intelProvider: provider,
     intelCleaner: cleaner,
+    intelSentiment: options.sentiment ?? createFakeSentiment(),
     intelDbPath: database.file,
     now: () => Date.parse('2026-12-03T08:00:00.000Z'),
     ...options.app,
@@ -122,8 +151,8 @@ test('intel api: demo 健康检查不加载场外信息，GET /api/intel 契约�
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(Object.keys(body).sort(), [
-    'category', 'items', 'metadata', 'query', 'queryType', 'sort', 'sourcesStatus',
-    'stats', 'stockName', 'symbol', 'total',
+    'category', 'items', 'metadata', 'query', 'queryType', 'sentimentSummary', 'sort',
+    'sourcesStatus', 'stats', 'stockName', 'symbol', 'total',
   ]);
   assert.equal(body.query, '600519');
   assert.equal(body.queryType, 'symbol');
@@ -136,10 +165,13 @@ test('intel api: demo 健康检查不加载场外信息，GET /api/intel 契约�
   assert.deepEqual(body.metadata, { cache: 'miss', fetchedAt: '2026-12-03T08:00:00.000Z', ttlSeconds: 600 });
   assert.equal(body.stats.rawCount, 2);
   assert.equal(body.stats.storedCount, 2);
-  assert.deepEqual(body.stats.byCategory, { news: 1, announcement: 0, report: 1 });
+  assert.deepEqual(body.stats.byCategory, { news: 1, announcement: 0, report: 1, flash: 0, social: 0 });
   assert.equal(body.sourcesStatus.length, 2);
   assert.equal(body.items[0].title.includes('<em>'), false);
   assert.equal(body.items.find((item) => item.category === 'report').author, '李四');
+  assert.equal(body.items.find((item) => item.category === 'report').sentiment.label, 'bearish');
+  assert.deepEqual(body.sentimentSummary.counts, { bullish: 1, bearish: 1, neutral: 0, mixed: 0 });
+  assert.equal(body.sentimentSummary.factorBreakdown.length, 6);
   assert.equal(provider.state.calls.length, 1);
 
   const cached = await fetch(base + '/api/intel?q=600519');
@@ -152,6 +184,20 @@ test('intel api: demo 健康检查不加载场外信息，GET /api/intel 契约�
   assert.equal(report.status, 200);
   assert.equal(reportBody.total, 1);
   assert.equal(reportBody.items[0].category, 'report');
+
+  const bullish = await fetch(base + '/api/intel?q=600519&sentiment=bullish');
+  assert.equal(bullish.status, 200);
+  assert.equal((await bullish.json()).total, 1);
+
+  const geopolitical = await fetch(base + '/api/intel?q=600519&factor=geopolitics');
+  assert.equal(geopolitical.status, 200);
+  const geopoliticalBody = await geopolitical.json();
+  assert.equal(geopoliticalBody.total, 1);
+  assert.equal(geopoliticalBody.items[0].category, 'report');
+
+  const magnitude = await fetch(base + '/api/intel?q=600519&sort=sentiment_abs');
+  const magnitudeBody = await magnitude.json();
+  assert.deepEqual(magnitudeBody.items.map((item) => item.sentiment.label), ['bullish', 'bearish']);
 });
 
 test('intel api: status/jobs/collect 契约与异步 202 生命周期', async (t) => {
@@ -162,8 +208,14 @@ test('intel api: status/jobs/collect 契约与异步 202 生命周期', async (t
   assert.equal(status.status, 200);
   const statusBody = await status.json();
   assert.deepEqual(Object.keys(statusBody).sort(), [
-    'cache', 'lastSuccessAt', 'observedAt', 'scheduler', 'sources', 'storage',
+    'cache', 'factors', 'lastSuccessAt', 'observedAt', 'scheduler', 'sentimentDistribution',
+    'sources', 'storage',
   ]);
+  assert.equal(statusBody.factors.length, 6);
+  assert.equal(statusBody.factors[0].id, 'geopolitics');
+  assert.deepEqual(statusBody.sentimentDistribution, {
+    bullish: 0, bearish: 0, neutral: 0, mixed: 0, total: 0, bullishRatio: 0, bearishRatio: 0,
+  });
   assert.equal(statusBody.storage.engine, 'SQLite');
   assert.equal(statusBody.storage.persistent, true);
   assert.equal(statusBody.scheduler.enabled, false);
@@ -204,6 +256,40 @@ test('intel api: status/jobs/collect 契约与异步 202 生命周期', async (t
   const afterBody = await after.json();
   assert.ok(afterBody.lastSuccessAt);
   assert.ok(afterBody.storage.totalJobs >= 1);
+  assert.deepEqual(afterBody.sentimentDistribution, {
+    bullish: 1, bearish: 1, neutral: 0, mixed: 0, total: 2, bullishRatio: 0.5, bearishRatio: 0.5,
+  });
+});
+
+test('intel api: 全球信号雷达复用全局缓存并返回情感面板', async (t) => {
+  const { base, provider } = await startApp(t);
+
+  const radar = await fetch(base + '/api/intel/radar?limit=1');
+  assert.equal(radar.status, 200);
+  const body = await radar.json();
+  assert.equal(body.query, 'global');
+  assert.equal(body.queryType, 'global');
+  assert.equal(body.total, 2);
+  assert.equal(body.items.length, 1);
+  assert.equal(body.metadata.cache, 'miss');
+  assert.equal(body.sentimentSummary.counts.bullish, 1);
+  assert.equal(body.sentimentSummary.counts.bearish, 1);
+  assert.equal(provider.state.calls[0].query, 'global');
+
+  const cached = await fetch(base + '/api/intel/radar?limit=2');
+  assert.equal(cached.status, 200);
+  const cachedBody = await cached.json();
+  assert.equal(cachedBody.metadata.cache, 'hit');
+  assert.equal(cachedBody.items.length, 2);
+  assert.equal(provider.state.calls.length, 1);
+
+  const badLimit = await fetch(base + '/api/intel/radar?limit=101');
+  assert.equal(badLimit.status, 400);
+  assert.equal((await badLimit.json()).error.code, 'INVALID_LIMIT');
+
+  const badRefresh = await fetch(base + '/api/intel/radar?refresh=2');
+  assert.equal(badRefresh.status, 400);
+  assert.equal((await badRefresh.json()).error.code, 'INVALID_REFRESH');
 });
 
 test('intel api: 非法参数返回统一 400，禁用时 503', async (t) => {
@@ -220,6 +306,14 @@ test('intel api: 非法参数返回统一 400，禁用时 503', async (t) => {
   const badRefresh = await fetch(base + '/api/intel?q=600519&refresh=2');
   assert.equal(badRefresh.status, 400);
   assert.equal((await badRefresh.json()).error.code, 'INVALID_REFRESH');
+
+  const badSentiment = await fetch(base + '/api/intel?q=600519&sentiment=bad');
+  assert.equal(badSentiment.status, 400);
+  assert.equal((await badSentiment.json()).error.code, 'INVALID_SENTIMENT');
+
+  const badFactor = await fetch(base + '/api/intel?q=600519&factor=bad');
+  assert.equal(badFactor.status, 400);
+  assert.equal((await badFactor.json()).error.code, 'INVALID_FACTOR');
 
   const badBody = await fetch(base + '/api/intel/collect', {
     method: 'POST',

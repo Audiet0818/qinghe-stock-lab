@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createIntelService } from '../intel/service.js';
+import { createDefaultIntelService, createIntelService } from '../intel/service.js';
 import * as cleaner from '../intel/cleaner.js';
+import { FACTOR_CATALOG, summarizeSentiment } from '../intel/sentiment.js';
 
 function tempDatabase() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qinghe-intel-service-'));
@@ -109,6 +110,52 @@ function createFakeProvider() {
   };
 }
 
+function createFakeSentiment() {
+  const sentiments = {
+    'news-1': {
+      score: 42,
+      label: 'bullish',
+      confidence: 80,
+      intensity: 'medium',
+      factors: ['macro_policy'],
+      entities: ['贵州茅台'],
+      signals: [{ term: '回暖', polarity: 'bullish', weight: 12, factor: 'macro_policy', negated: false }],
+      transmission: [{ trigger: '央行/宏观流动性变化', sectors: ['银行'], symbols: ['000001'], direction: 'bullish', impact: '流动性改善' }],
+    },
+    'news-2': {
+      score: -35,
+      label: 'bearish',
+      confidence: 70,
+      intensity: 'medium',
+      factors: ['geopolitics'],
+      entities: ['白宫'],
+      signals: [],
+      transmission: [],
+    },
+    'report-1': {
+      score: 0,
+      label: 'neutral',
+      confidence: 55,
+      intensity: 'low',
+      factors: ['industry_event'],
+      entities: [],
+      signals: [],
+      transmission: [],
+    },
+  };
+  return {
+    FACTOR_CATALOG,
+    analyzeSentiment(item) {
+      const sentiment = sentiments[item.externalId];
+      return sentiment ?? {
+        score: 0, label: 'neutral', confidence: 0, intensity: 'low',
+        factors: [], entities: [], signals: [], transmission: [],
+      };
+    },
+    summarizeSentiment,
+  };
+}
+
 function createContext(t, options = {}) {
   const clock = { current: Date.parse('2026-12-03T08:00:00.000Z') };
   const provider = options.provider ?? createFakeProvider();
@@ -116,6 +163,7 @@ function createContext(t, options = {}) {
   let service = createIntelService({
     provider,
     cleaner,
+    sentiment: options.sentiment ?? createFakeSentiment(),
     dbPath: database.file,
     now: () => clock.current,
     ttlSeconds: 600,
@@ -150,7 +198,7 @@ test('intel service: 冷启动 miss，TTL 内 hit，refresh 强制更新并清�
   assert.equal(first.metadata.cache, 'miss');
   assert.equal(first.metadata.ttlSeconds, 600);
   assert.equal(first.total, 3);
-  assert.deepEqual(first.stats.byCategory, { news: 2, announcement: 0, report: 1 });
+  assert.deepEqual(first.stats.byCategory, { news: 2, announcement: 0, report: 1, flash: 0, social: 0 });
   assert.equal(first.stats.rawCount, 3);
   assert.equal(first.stats.cleanedCount, 3);
   assert.equal(first.stats.storedCount, 3);
@@ -170,8 +218,16 @@ test('intel service: 冷启动 miss，TTL 内 hit，refresh 强制更新并清�
   assert.deepEqual(Object.keys(item).sort(), [
     'author', 'category', 'cleaningRules', 'fetchedAt', 'heatScore', 'id', 'mediaName',
     'mergedSources', 'publishedAt', 'rating', 'rawPublishedAt', 'rawSummary', 'rawTitle',
-    'relevanceScore', 'source', 'sourceName', 'stockName', 'summary', 'symbol', 'title', 'url',
+    'relevanceScore', 'sentiment', 'source', 'sourceName', 'stockName', 'summary', 'symbol',
+    'title', 'url',
   ]);
+  assert.equal(item.sentiment.label, 'bullish');
+  assert.equal(item.sentiment.score, 42);
+  assert.deepEqual(item.sentiment.factors, ['macro_policy']);
+  assert.deepEqual(first.sentimentSummary.counts, { bullish: 1, bearish: 1, neutral: 1, mixed: 0 });
+  assert.equal(first.sentimentSummary.overallLabel, 'neutral');
+  assert.equal(first.sentimentSummary.factorBreakdown.length, 6);
+  assert.equal(first.sentimentSummary.topSignals.length, 3);
 
   const second = await service.queryIntel({ q: '600519' });
   assert.equal(second.metadata.cache, 'hit');
@@ -214,12 +270,30 @@ test('intel service: 分类筛选、关键词查询与状态契约', async (t) =
   assert.equal(status.scheduler.enabled, false);
   assert.equal(status.scheduler.intervalSeconds, 900);
   assert.ok(status.lastSuccessAt);
+  assert.equal(status.factors.length, 6);
+  assert.equal(status.factors[0].id, 'geopolitics');
+  assert.deepEqual(status.sentimentDistribution, {
+    bullish: 1,
+    bearish: 1,
+    neutral: 1,
+    mixed: 0,
+    total: 3,
+    bullishRatio: 0.3333,
+    bearishRatio: 0.3333,
+  });
+  assert.deepEqual(status.storage.byCategory, { news: 2, announcement: 0, report: 1, flash: 0, social: 0 });
 
   await assert.rejects(service.queryIntel({ q: '600519', category: 'bad' }), (error) => (
     error.code === 'INVALID_CATEGORY' && error.status === 400
   ));
   await assert.rejects(service.queryIntel({ q: '600519', sort: 'bad' }), (error) => (
     error.code === 'INVALID_SORT' && error.status === 400
+  ));
+  await assert.rejects(service.queryIntel({ q: '600519', sentiment: 'bad' }), (error) => (
+    error.code === 'INVALID_SENTIMENT' && error.status === 400
+  ));
+  await assert.rejects(service.queryIntel({ q: '600519', factor: 'bad' }), (error) => (
+    error.code === 'INVALID_FACTOR' && error.status === 400
   ));
   await assert.rejects(service.queryIntel({ q: '600519', limit: 101 }), (error) => (
     error.code === 'INVALID_LIMIT' && error.status === 400
@@ -326,6 +400,67 @@ test('intel service: 定时任务与启动预热复用未过期缓存', async (t
   assert.ok(status.scheduler.nextRunAt);
   service.stopScheduler();
   assert.equal(service.getStatus().scheduler.enabled, false);
+});
+
+test('intel service: global 雷达、情感过滤、因子筛选与绝对值排序', async (t) => {
+  const { service, provider } = createContext(t);
+
+  const radar = await service.getRadar({ limit: 2 });
+  assert.equal(radar.query, 'global');
+  assert.equal(radar.queryType, 'global');
+  assert.equal(radar.symbol, null);
+  assert.equal(radar.metadata.cache, 'miss');
+  assert.equal(radar.total, 3);
+  assert.equal(radar.items.length, 2);
+  assert.equal(provider.state.calls[0].query, 'global');
+  assert.equal(radar.sentimentSummary.counts.bullish, 1);
+  assert.equal(radar.sentimentSummary.counts.bearish, 1);
+
+  const cached = await service.getRadar({ limit: 1 });
+  assert.equal(cached.metadata.cache, 'hit');
+  assert.equal(cached.items.length, 1);
+  assert.equal(provider.state.calls.length, 1);
+
+  const bullish = await service.queryIntel({ q: '600519', sentiment: 'bullish' });
+  assert.equal(bullish.total, 1);
+  assert.equal(bullish.items[0].sentiment.label, 'bullish');
+  assert.equal(bullish.items[0].sentiment.score, 42);
+  // 情感面板基于当前查询与分类聚合，不随情感/因素标签筛选而收缩。
+  assert.deepEqual(bullish.sentimentSummary.counts, { bullish: 1, bearish: 1, neutral: 1, mixed: 0 });
+
+  const geopolitical = await service.queryIntel({ q: '600519', factor: 'geopolitics' });
+  assert.equal(geopolitical.total, 1);
+  assert.equal(geopolitical.items[0].title.includes('周报'), true);
+
+  const byMagnitude = await service.queryIntel({ q: '600519', sort: 'sentiment_abs' });
+  assert.deepEqual(byMagnitude.items.map((item) => item.sentiment.label), ['bullish', 'bearish', 'neutral']);
+
+  const mixed = await service.queryIntel({ q: '600519', sentiment: 'mixed' });
+  assert.equal(mixed.total, 0);
+});
+
+test('intel service: 默认工厂加载真实 cleaner 与 sentiment 模块', async (t) => {
+  const database = tempDatabase();
+  const provider = createFakeProvider();
+  const service = await createDefaultIntelService({
+    provider,
+    dbPath: database.file,
+    now: () => Date.parse('2026-12-03T08:00:00.000Z'),
+    ttlSeconds: 600,
+    intervalSeconds: 900,
+  });
+  t.after(async () => {
+    await service.close();
+    database.remove();
+  });
+
+  const result = await service.queryIntel({ q: '600519' });
+  const item = result.items.find((entry) => entry.title.includes('股东大会'));
+  assert.ok(item);
+  assert.ok(item.sentiment.factors.includes('governance_reg'));
+  assert.equal(service.getStatus().factors.length, 6);
+  assert.equal(service.getStatus().factors[1].id, 'macro_policy');
+  assert.equal(result.sentimentSummary.factorBreakdown.length, 6);
 });
 
 test('intel service: 从 QINGHE_INTEL_* 环境变量读取 TTL 与间隔，显式参数优先', async () => {

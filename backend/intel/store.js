@@ -12,8 +12,9 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { resolveLiveConfig } from '../live/config.js';
 
-const CATEGORIES = ['news', 'announcement', 'report'];
-const SCHEMA_VERSION = '1';
+const CATEGORIES = ['news', 'announcement', 'report', 'flash', 'social'];
+const SENTIMENT_LABELS = ['bullish', 'bearish', 'neutral', 'mixed'];
+const SCHEMA_VERSION = '2';
 
 const SCHEMA_SQL = [
   'CREATE TABLE IF NOT EXISTS intel_items (',
@@ -23,7 +24,9 @@ const SCHEMA_SQL = [
   'url TEXT, media_name TEXT, author TEXT, rating TEXT,',
   "cleaning_rules TEXT NOT NULL DEFAULT '[]', merged_sources TEXT NOT NULL DEFAULT '[]',",
   "query_keys TEXT NOT NULL DEFAULT '[]', relevance_score REAL NOT NULL DEFAULT 0,",
-  'heat_score REAL NOT NULL DEFAULT 0, fetched_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL',
+  'heat_score REAL NOT NULL DEFAULT 0, fetched_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,',
+  "sentiment_json TEXT NOT NULL DEFAULT '{}', sentiment_score REAL NOT NULL DEFAULT 0,",
+  "sentiment_label TEXT NOT NULL DEFAULT 'neutral', factors_json TEXT NOT NULL DEFAULT '[]'",
   ');',
   'CREATE INDEX IF NOT EXISTS idx_intel_items_symbol ON intel_items(symbol);',
   'CREATE INDEX IF NOT EXISTS idx_intel_items_category ON intel_items(category);',
@@ -52,8 +55,9 @@ const ITEM_UPSERT = [
   'id, dedupe_key, external_id, source, source_name, category, symbol, stock_name,',
   'title, summary, raw_title, raw_summary, published_at, raw_published_at,',
   'url, media_name, author, rating, cleaning_rules, merged_sources, query_keys,',
-  'relevance_score, heat_score, fetched_at, created_at, updated_at',
-  ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  'relevance_score, heat_score, sentiment_json, sentiment_score, sentiment_label, factors_json,',
+  'fetched_at, created_at, updated_at',
+  ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   'ON CONFLICT(dedupe_key) DO UPDATE SET',
   'external_id = excluded.external_id, source = excluded.source,',
   'source_name = excluded.source_name, category = excluded.category,',
@@ -65,7 +69,10 @@ const ITEM_UPSERT = [
   'author = excluded.author, rating = excluded.rating,',
   'cleaning_rules = excluded.cleaning_rules, merged_sources = excluded.merged_sources,',
   'query_keys = excluded.query_keys, relevance_score = excluded.relevance_score,',
-  'heat_score = excluded.heat_score, fetched_at = excluded.fetched_at, updated_at = excluded.updated_at',
+  'heat_score = excluded.heat_score,',
+  'sentiment_json = excluded.sentiment_json, sentiment_score = excluded.sentiment_score,',
+  'sentiment_label = excluded.sentiment_label, factors_json = excluded.factors_json,',
+  'fetched_at = excluded.fetched_at, updated_at = excluded.updated_at',
 ].join(' ');
 
 function sha256(value) {
@@ -116,10 +123,99 @@ function normalizeCategory(value) {
   if (source.includes('report')) {
     return 'report';
   }
+  if (source.includes('flash')) {
+    return 'flash';
+  }
+  if (source.includes('guba') || source.includes('social')) {
+    return 'social';
+  }
   if (source.includes('ann')) {
     return 'announcement';
   }
   return 'news';
+}
+
+function clamp(value, min, max, fallback = 0) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return fallback;
+  }
+  return Math.max(min, Math.min(max, number));
+}
+
+function stringArray(value) {
+  return Array.isArray(value) ? value.filter((entry) => typeof entry === 'string' && entry !== '') : [];
+}
+
+function defaultSentiment() {
+  return {
+    score: 0,
+    label: 'neutral',
+    confidence: 0,
+    intensity: 'low',
+    factors: [],
+    entities: [],
+    signals: [],
+    transmission: [],
+  };
+}
+
+function normalizeSentiment(value, fallback = defaultSentiment()) {
+  const previous = fallback && typeof fallback === 'object' ? fallback : defaultSentiment();
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const score = clamp(source.score, -100, 100, clamp(previous.score, -100, 100, 0));
+  const label = SENTIMENT_LABELS.includes(source.label)
+    ? source.label
+    : (SENTIMENT_LABELS.includes(previous.label) ? previous.label : 'neutral');
+  const intensity = ['low', 'medium', 'high'].includes(source.intensity)
+    ? source.intensity
+    : (['low', 'medium', 'high'].includes(previous.intensity) ? previous.intensity : 'low');
+  const factors = Array.isArray(source.factors) ? stringArray(source.factors) : stringArray(previous.factors);
+  const entities = Array.isArray(source.entities) ? stringArray(source.entities) : stringArray(previous.entities);
+  const signals = Array.isArray(source.signals)
+    ? source.signals.filter((entry) => entry && typeof entry === 'object')
+    : (Array.isArray(previous.signals) ? previous.signals : []);
+  const transmission = Array.isArray(source.transmission)
+    ? source.transmission.filter((entry) => entry && typeof entry === 'object')
+    : (Array.isArray(previous.transmission) ? previous.transmission : []);
+  return {
+    score,
+    label,
+    confidence: clamp(source.confidence, 0, 100, clamp(previous.confidence, 0, 100, 0)),
+    intensity,
+    factors,
+    entities,
+    signals,
+    transmission,
+  };
+}
+
+function parseSentiment(row) {
+  const raw = parseObject(row?.sentiment_json, {});
+  const fallback = {
+    ...defaultSentiment(),
+    score: finite(row?.sentiment_score, 0),
+    label: SENTIMENT_LABELS.includes(row?.sentiment_label) ? row.sentiment_label : 'neutral',
+    factors: parseArray(row?.factors_json),
+  };
+  return normalizeSentiment(raw, fallback);
+}
+
+function ensureSentimentColumns(db) {
+  const columns = new Set(db.prepare('PRAGMA table_info(intel_items)').all().map((row) => row.name));
+  const additions = [
+    ['sentiment_json', "TEXT NOT NULL DEFAULT '{}'"],
+    ['sentiment_score', 'REAL NOT NULL DEFAULT 0'],
+    ['sentiment_label', "TEXT NOT NULL DEFAULT 'neutral'"],
+    ['factors_json', "TEXT NOT NULL DEFAULT '[]'"],
+  ];
+  for (const [name, definition] of additions) {
+    if (!columns.has(name)) {
+      db.exec(`ALTER TABLE intel_items ADD COLUMN ${name} ${definition}`);
+    }
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_intel_items_sentiment ON intel_items(sentiment_label)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_intel_items_sentiment_score ON intel_items(sentiment_score)');
 }
 
 function mapItem(row) {
@@ -148,6 +244,7 @@ function mapItem(row) {
     cleaningRules: parseArray(row.cleaning_rules),
     relevanceScore: row.relevance_score ?? 0,
     heatScore: row.heat_score ?? 0,
+    sentiment: parseSentiment(row),
     fetchedAt: row.fetched_at,
   };
 }
@@ -214,6 +311,7 @@ export function openIntelStore(options = {}) {
     db.exec('PRAGMA synchronous = NORMAL');
   }
   db.exec(SCHEMA_SQL);
+  ensureSentimentColumns(db);
 
   const statements = new Map();
   function stmt(sql) {
@@ -255,7 +353,7 @@ export function openIntelStore(options = {}) {
     }
   }
 
-  function buildFilters({ query, symbol, category } = {}) {
+  function buildFilters({ query, symbol, category, sentiment, factor } = {}) {
     const where = [];
     const params = [];
     if (typeof query === 'string' && query !== '') {
@@ -270,6 +368,14 @@ export function openIntelStore(options = {}) {
       where.push('intel_items.category = ?');
       params.push(category);
     }
+    if (typeof sentiment === 'string' && sentiment !== '' && sentiment !== 'all') {
+      where.push('intel_items.sentiment_label = ?');
+      params.push(sentiment);
+    }
+    if (typeof factor === 'string' && factor !== '' && factor !== 'all') {
+      where.push('EXISTS (SELECT 1 FROM json_each(intel_items.factors_json) AS fj WHERE fj.value = ?)');
+      params.push(factor);
+    }
     return {
       where: where.length === 0 ? '' : ' WHERE ' + where.join(' AND '),
       params,
@@ -282,6 +388,9 @@ export function openIntelStore(options = {}) {
     }
     if (sort === 'time') {
       return ' ORDER BY intel_items.published_at IS NULL, intel_items.published_at DESC, intel_items.heat_score DESC, intel_items.id ASC';
+    }
+    if (sort === 'sentiment_abs') {
+      return ' ORDER BY ABS(intel_items.sentiment_score) DESC, intel_items.heat_score DESC, intel_items.published_at IS NULL, intel_items.published_at DESC, intel_items.id ASC';
     }
     return ' ORDER BY intel_items.heat_score DESC, intel_items.published_at IS NULL, intel_items.published_at DESC, intel_items.id ASC';
   }
@@ -339,6 +448,10 @@ export function openIntelStore(options = {}) {
           const source = choose(item.source, existing?.source) ?? 'unknown';
           const category = normalizeCategory(choose(item.category, existing?.category) ?? source);
           const createdAt = existing?.created_at ?? nowIso;
+          const sentiment = normalizeSentiment(
+            item.sentiment,
+            existing ? parseSentiment(existing) : defaultSentiment(),
+          );
 
           upsert.run(
             id,
@@ -364,6 +477,10 @@ export function openIntelStore(options = {}) {
             JSON.stringify(queryKeys),
             finite(item.relevanceScore, finite(existing?.relevance_score, 0)),
             finite(item.heatScore, finite(existing?.heat_score, 0)),
+            JSON.stringify(sentiment),
+            sentiment.score,
+            sentiment.label,
+            JSON.stringify(sentiment.factors),
             fetchTime,
             createdAt,
             nowIso,
@@ -373,18 +490,18 @@ export function openIntelStore(options = {}) {
       return clean.length;
     },
 
-    queryItems({ query, symbol, category = 'all', sort = 'heat', limit = 30 } = {}) {
+    queryItems({ query, symbol, category = 'all', sentiment = 'all', factor = 'all', sort = 'heat', limit = 30 } = {}) {
       ensureOpen();
-      const filters = buildFilters({ query, symbol, category });
+      const filters = buildFilters({ query, symbol, category, sentiment, factor });
       const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 500) : 30;
       const rows = stmt('SELECT * FROM intel_items' + filters.where + orderBy(sort) + ' LIMIT ?')
         .all(...filters.params, safeLimit);
       return rows.map(mapItem);
     },
 
-    countItems({ query, symbol, category = 'all' } = {}) {
+    countItems({ query, symbol, category = 'all', sentiment = 'all', factor = 'all' } = {}) {
       ensureOpen();
-      const filters = buildFilters({ query, symbol, category });
+      const filters = buildFilters({ query, symbol, category, sentiment, factor });
       return stmt('SELECT COUNT(*) AS n FROM intel_items' + filters.where).get(...filters.params).n;
     },
 
@@ -393,13 +510,33 @@ export function openIntelStore(options = {}) {
       const filters = buildFilters({ query, symbol, category: 'all' });
       const rows = stmt('SELECT category, COUNT(*) AS n FROM intel_items' + filters.where + ' GROUP BY category')
         .all(...filters.params);
-      const result = { news: 0, announcement: 0, report: 0 };
+      const result = { news: 0, announcement: 0, report: 0, flash: 0, social: 0 };
       for (const row of rows) {
         if (Object.prototype.hasOwnProperty.call(result, row.category)) {
           result[row.category] = row.n;
         }
       }
       return result;
+    },
+
+    countSentimentDistribution({ query, symbol } = {}) {
+      ensureOpen();
+      const filters = buildFilters({ query, symbol, category: 'all' });
+      const rows = stmt('SELECT sentiment_label, COUNT(*) AS n FROM intel_items' + filters.where + ' GROUP BY sentiment_label')
+        .all(...filters.params);
+      const counts = { bullish: 0, bearish: 0, neutral: 0, mixed: 0 };
+      for (const row of rows) {
+        if (Object.prototype.hasOwnProperty.call(counts, row.sentiment_label)) {
+          counts[row.sentiment_label] = row.n;
+        }
+      }
+      const total = counts.bullish + counts.bearish + counts.neutral + counts.mixed;
+      return {
+        ...counts,
+        total,
+        bullishRatio: total === 0 ? 0 : Number((counts.bullish / total).toFixed(4)),
+        bearishRatio: total === 0 ? 0 : Number((counts.bearish / total).toFixed(4)),
+      };
     },
 
     getQueryCache(queryKey) {
@@ -558,6 +695,7 @@ export function openIntelStore(options = {}) {
         totalQueries: stmt('SELECT COUNT(*) AS n FROM intel_queries').get().n,
         totalJobs: stmt('SELECT COUNT(*) AS n FROM intel_jobs').get().n,
         byCategory: store.countByCategory(),
+        sentimentDistribution: store.countSentimentDistribution(),
       };
     },
 

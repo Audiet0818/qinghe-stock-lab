@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { openIntelStore } from '../intel/store.js';
 
@@ -34,6 +35,16 @@ function item(overrides = {}) {
     relevanceScore: 88,
     heatScore: 92,
     cleaningRules: ['strip_html'],
+    sentiment: {
+      score: 0,
+      label: 'neutral',
+      confidence: 40,
+      intensity: 'low',
+      factors: [],
+      entities: [],
+      signals: [],
+      transmission: [],
+    },
     dedupeKey: 'dedupe-600519-001',
     ...overrides,
   };
@@ -83,6 +94,8 @@ test('intel store: 去重合并 query_keys 与 merged_sources，按查询过滤'
     news: 0,
     announcement: 1,
     report: 0,
+    flash: 0,
+    social: 0,
   });
 });
 
@@ -164,6 +177,196 @@ test('intel store: 查询缓存与采集任务可持久化，重启后恢复中�
   assert.match(job.error, /PROCESS_RESTART/);
   assert.equal(store.listJobs({ limit: 10 }).length, 1);
   assert.equal(store.getStorageStats().totalJobs, 1);
+});
+
+test('intel store: 情感字段持久化、过滤、因子筛选与绝对值排序', (t) => {
+  const database = tempDatabase();
+  const store = openIntelStore({ file: database.file });
+  t.after(() => {
+    store.close();
+    database.remove();
+  });
+
+  const sentiment = (overrides) => ({
+    score: 0,
+    label: 'neutral',
+    confidence: 50,
+    intensity: 'medium',
+    factors: [],
+    entities: [],
+    signals: [],
+    transmission: [],
+    ...overrides,
+  });
+
+  store.upsertItems([
+    item({
+      id: 'bullish-1',
+      dedupeKey: 'sentiment-bullish',
+      category: 'news',
+      title: '降息预期升温，北向资金净流入',
+      heatScore: 10,
+      publishedAt: '2026-12-04T10:00:00+08:00',
+      sentiment: sentiment({
+        score: 55,
+        label: 'bullish',
+        confidence: 82,
+        intensity: 'high',
+        factors: ['macro_policy', 'industry_event'],
+        entities: ['美联储'],
+        signals: [{ term: '降息', polarity: 'bullish', weight: 18, factor: 'macro_policy', negated: false }],
+        transmission: [{ trigger: '央行/宏观流动性变化', sectors: ['银行'], symbols: ['000001'], direction: 'bullish', impact: '流动性改善' }],
+      }),
+    }),
+    item({
+      id: 'bearish-1',
+      dedupeKey: 'sentiment-bearish',
+      category: 'flash',
+      title: '关税消息扰动，出口链承压',
+      heatScore: 80,
+      publishedAt: '2026-12-03T10:00:00+08:00',
+      sentiment: sentiment({
+        score: -45,
+        label: 'bearish',
+        confidence: 75,
+        factors: ['geopolitics'],
+        entities: ['白宫'],
+      }),
+    }),
+    item({
+      id: 'mixed-1',
+      dedupeKey: 'sentiment-mixed',
+      category: 'social',
+      title: '股吧多空分歧加大',
+      heatScore: 50,
+      publishedAt: '2026-12-02T10:00:00+08:00',
+      sentiment: sentiment({
+        score: 0,
+        label: 'mixed',
+        intensity: 'low',
+        factors: ['social_sentiment'],
+      }),
+    }),
+  ], { queryKey: 'keyword:情绪', fetchedAt: '2026-12-04T10:00:00.000Z' });
+
+  assert.deepEqual(
+    store.queryItems({ query: 'keyword:情绪', sort: 'sentiment_abs' }).map((row) => row.id),
+    ['bullish-1', 'bearish-1', 'mixed-1'],
+  );
+  assert.deepEqual(
+    store.queryItems({ query: 'keyword:情绪', sentiment: 'bullish' }).map((row) => row.id),
+    ['bullish-1'],
+  );
+  assert.deepEqual(
+    store.queryItems({ query: 'keyword:情绪', factor: 'macro_policy' }).map((row) => row.id),
+    ['bullish-1'],
+  );
+  assert.deepEqual(
+    store.queryItems({ query: 'keyword:情绪', category: 'flash' }).map((row) => row.id),
+    ['bearish-1'],
+  );
+  assert.equal(store.countItems({ query: 'keyword:情绪', sentiment: 'bearish' }), 1);
+
+  const persisted = store.queryItems({ query: 'keyword:情绪', sentiment: 'bullish' })[0];
+  assert.equal(persisted.sentiment.score, 55);
+  assert.equal(persisted.sentiment.label, 'bullish');
+  assert.equal(persisted.sentiment.confidence, 82);
+  assert.equal(persisted.sentiment.intensity, 'high');
+  assert.deepEqual(persisted.sentiment.factors, ['macro_policy', 'industry_event']);
+  assert.equal(persisted.sentiment.signals[0].term, '降息');
+  assert.equal(persisted.sentiment.transmission[0].direction, 'bullish');
+
+  assert.deepEqual(store.countByCategory({ query: 'keyword:情绪' }), {
+    news: 1,
+    announcement: 0,
+    report: 0,
+    flash: 1,
+    social: 1,
+  });
+  assert.deepEqual(store.countSentimentDistribution({ query: 'keyword:情绪' }), {
+    bullish: 1,
+    bearish: 1,
+    neutral: 0,
+    mixed: 1,
+    total: 3,
+    bullishRatio: 0.3333,
+    bearishRatio: 0.3333,
+  });
+  assert.deepEqual(store.getStorageStats().sentimentDistribution, {
+    bullish: 1,
+    bearish: 1,
+    neutral: 0,
+    mixed: 1,
+    total: 3,
+    bullishRatio: 0.3333,
+    bearishRatio: 0.3333,
+  });
+});
+
+test('intel store: 旧 schema 平滑迁移，历史行使用中性情感', (t) => {
+  const database = tempDatabase();
+  const legacy = new DatabaseSync(database.file);
+  legacy.exec(String.raw`
+    CREATE TABLE intel_items (
+      id TEXT PRIMARY KEY, dedupe_key TEXT NOT NULL UNIQUE, external_id TEXT, source TEXT NOT NULL,
+      source_name TEXT, category TEXT NOT NULL, symbol TEXT, stock_name TEXT, title TEXT NOT NULL,
+      summary TEXT, raw_title TEXT, raw_summary TEXT, published_at TEXT, raw_published_at TEXT,
+      url TEXT, media_name TEXT, author TEXT, rating TEXT,
+      cleaning_rules TEXT NOT NULL DEFAULT '[]', merged_sources TEXT NOT NULL DEFAULT '[]',
+      query_keys TEXT NOT NULL DEFAULT '[]', relevance_score REAL NOT NULL DEFAULT 0,
+      heat_score REAL NOT NULL DEFAULT 0, fetched_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    )
+  `);
+  legacy.prepare(String.raw`
+    INSERT INTO intel_items
+      (id, dedupe_key, source, source_name, category, title, query_keys, fetched_at, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    'legacy-1', 'legacy-dedupe', 'eastmoney_news', '东方财富', 'news', '历史新闻', '["keyword:legacy"]',
+    '2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z',
+  );
+  legacy.close();
+
+  const store = openIntelStore({ file: database.file });
+  t.after(() => {
+    store.close();
+    database.remove();
+  });
+
+  const rows = store.queryItems({ query: 'keyword:legacy' });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].sentiment.label, 'neutral');
+  assert.equal(rows[0].sentiment.score, 0);
+  assert.deepEqual(rows[0].sentiment.factors, []);
+  assert.equal(store.countSentimentDistribution({ query: 'keyword:legacy' }).neutral, 1);
+
+  store.upsertItems([item({
+    id: 'legacy-2',
+    dedupeKey: 'legacy-dedupe-2',
+    category: 'flash',
+    title: '迁移后的利好快讯',
+    sentiment: {
+      score: 30, label: 'bullish', confidence: 60, intensity: 'medium',
+      factors: ['industry_event'], entities: [], signals: [], transmission: [],
+    },
+  })], { queryKey: 'keyword:legacy', fetchedAt: '2026-12-02T10:00:00.000Z' });
+
+  assert.deepEqual(store.countSentimentDistribution({ query: 'keyword:legacy' }), {
+    bullish: 1,
+    bearish: 0,
+    neutral: 1,
+    mixed: 0,
+    total: 2,
+    bullishRatio: 0.5,
+    bearishRatio: 0,
+  });
+
+  const probe = new DatabaseSync(database.file);
+  const columns = new Set(probe.prepare('PRAGMA table_info(intel_items)').all().map((row) => row.name));
+  probe.close();
+  for (const name of ['sentiment_json', 'sentiment_score', 'sentiment_label', 'factors_json']) {
+    assert.equal(columns.has(name), true, name);
+  }
 });
 
 test('intel store: :memory: 可用且关闭幂等', () => {

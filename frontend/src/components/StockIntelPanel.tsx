@@ -12,8 +12,8 @@ import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import { fetchIntel } from '../api';
 import { formatAsOf, formatNumber } from '../format';
 import { qh } from '../theme';
-import { INTEL_CATEGORY_LABEL } from '../types';
-import type { IntelItem, IntelResponse } from '../types';
+import { INTEL_CATEGORY_LABEL, SENTIMENT_LABEL, SIGNAL_FACTOR_LABEL } from '../types';
+import type { IntelItem, IntelResponse, SentimentInfo, SentimentLabel, SignalFactorId } from '../types';
 
 interface StockIntelPanelProps {
   symbol: string;
@@ -24,7 +24,32 @@ interface StockIntelPanelProps {
 function categoryTone(category: IntelItem['category']) {
   if (category === 'announcement') return { bg: qh.sageSoft, fg: qh.sageDeep };
   if (category === 'report') return { bg: 'rgba(169,118,42,0.13)', fg: qh.amber };
+  if (category === 'social') return { bg: 'rgba(78,143,112,0.14)', fg: qh.sageDeep };
   return { bg: qh.primarySoft, fg: qh.primaryDeep };
+}
+
+function sentimentTone(label?: SentimentLabel) {
+  if (label === 'bullish') return { bg: qh.upSoft, fg: qh.up };
+  if (label === 'bearish') return { bg: qh.downSoft, fg: qh.down };
+  if (label === 'mixed') return { bg: 'rgba(169,118,42,0.14)', fg: qh.amber };
+  return { bg: qh.mist, fg: qh.muted };
+}
+
+function signedNumber(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  const rounded = Math.round(value * 10) / 10;
+  return rounded > 0 ? '+' + rounded : String(rounded);
+}
+
+function sentimentBadge(sentiment?: SentimentInfo | null) {
+  if (!sentiment?.label) return { label: '情绪 —', bg: qh.mist, fg: qh.faint };
+  const score = typeof sentiment.score === 'number' ? ' ' + signedNumber(sentiment.score) : '';
+  return { label: SENTIMENT_LABEL[sentiment.label] + score, ...sentimentTone(sentiment.label) };
+}
+
+function factorName(id?: string) {
+  if (!id) return '其他因素';
+  return SIGNAL_FACTOR_LABEL[id as SignalFactorId] ?? id;
 }
 
 export function StockIntelPanel({ symbol, stockName, onOpenAll }: StockIntelPanelProps) {
@@ -37,6 +62,7 @@ export function StockIntelPanel({ symbol, stockName, onOpenAll }: StockIntelPane
     const controller = new AbortController();
     setLoading(true);
     setError(null);
+    setData(null);
     fetchIntel({ q: symbol, sort: 'time', limit: 5 }, controller.signal)
       .then((response) => {
         if (!controller.signal.aborted) setData(response);
@@ -54,6 +80,16 @@ export function StockIntelPanel({ symbol, stockName, onOpenAll }: StockIntelPane
 
   const reload = useCallback(() => setTick((value) => value + 1), []);
   const items = data?.items ?? [];
+  const summary = data?.sentimentSummary;
+  const summaryTone = sentimentTone(summary?.overallLabel);
+  const overallScore = typeof summary?.overallScore === 'number' && Number.isFinite(summary.overallScore)
+    ? summary.overallScore
+    : null;
+  const factorBreakdown = (summary?.factorBreakdown ?? [])
+    .filter((entry) => typeof entry.count === 'number' && entry.count > 0)
+    .slice()
+    .sort((a, b) => Number(b.count ?? 0) - Number(a.count ?? 0))
+    .slice(0, 3);
 
   return (
     <Paper
@@ -88,6 +124,37 @@ export function StockIntelPanel({ symbol, stockName, onOpenAll }: StockIntelPane
         </Button>
       </Stack>
 
+      {!loading && !error && (
+        <Stack
+          direction="row"
+          spacing={0.6}
+          useFlexGap
+          flexWrap="wrap"
+          alignItems="center"
+          sx={{ mt: 1.2, px: 1, py: 0.8, borderRadius: '8px', bgcolor: qh.surfaceSoft, border: '1px solid', borderColor: qh.line }}
+        >
+          <Chip
+            label={summary
+              ? '个股情绪 ' + signedNumber(overallScore) + ' · ' + SENTIMENT_LABEL[summary.overallLabel ?? 'neutral']
+              : '个股情绪 —'}
+            size="small"
+            sx={{ height: 23, borderRadius: '6px', bgcolor: summaryTone.bg, color: summaryTone.fg, fontSize: 10.2, fontWeight: 700, '& .MuiChip-label': { px: 0.8 } }}
+          />
+          <Typography sx={{ fontSize: 10.4, color: qh.faint, fontVariantNumeric: 'tabular-nums' }}>
+            看多 {formatNumber(summary?.counts?.bullish)} · 看空 {formatNumber(summary?.counts?.bearish)} · 分歧 {formatNumber(summary?.counts?.mixed)}
+          </Typography>
+          {factorBreakdown.map((entry) => (
+            <Chip
+              key={entry.id}
+              label={entry.name + ' · ' + formatNumber(entry.count)}
+              size="small"
+              title={entry.description}
+              sx={{ height: 21, borderRadius: '6px', bgcolor: qh.surface, color: qh.primaryDeep, border: '1px solid', borderColor: qh.line, fontSize: 9.6, '& .MuiChip-label': { px: 0.7 } }}
+            />
+          ))}
+        </Stack>
+      )}
+
       {loading && (
         <Stack spacing={1} sx={{ mt: 1.8 }}>
           {[0, 1, 2].map((key) => (
@@ -116,6 +183,9 @@ export function StockIntelPanel({ symbol, stockName, onOpenAll }: StockIntelPane
         <Stack sx={{ mt: 1.2 }}>
           {items.map((item, index) => {
             const tone = categoryTone(item.category);
+            const sentiment = item.sentiment;
+            const badge = sentimentBadge(sentiment);
+            const factorTags = (sentiment?.factors ?? []).slice(0, 3);
             return (
               <Box
                 key={item.id}
@@ -131,6 +201,12 @@ export function StockIntelPanel({ symbol, stockName, onOpenAll }: StockIntelPane
                     label={INTEL_CATEGORY_LABEL[item.category]}
                     size="small"
                     sx={{ height: 19, bgcolor: tone.bg, color: tone.fg, fontSize: 9.8, fontWeight: 700, '& .MuiChip-label': { px: 0.75 } }}
+                  />
+                  <Chip
+                    label={badge.label}
+                    size="small"
+                    title={factorTags.length > 0 ? '涉及 ' + factorTags.map((id) => factorName(id)).join('、') : undefined}
+                    sx={{ height: 19, borderRadius: '6px', bgcolor: badge.bg, color: badge.fg, fontSize: 9.5, fontWeight: 700, '& .MuiChip-label': { px: 0.7 } }}
                   />
                   <Typography sx={{ fontSize: 10.5, color: qh.faint }}>{item.sourceName}</Typography>
                   <Typography sx={{ fontSize: 10.5, color: qh.faint, fontVariantNumeric: 'tabular-nums' }}>
@@ -167,7 +243,24 @@ export function StockIntelPanel({ symbol, stockName, onOpenAll }: StockIntelPane
                   <Typography sx={{ fontSize: 10.2, color: qh.faint, fontVariantNumeric: 'tabular-nums' }}>
                     热度 {formatNumber(item.heatScore)}
                   </Typography>
+                  {typeof sentiment?.confidence === 'number' && (
+                    <Typography sx={{ fontSize: 10.2, color: qh.faint, fontVariantNumeric: 'tabular-nums' }}>
+                      置信度 {Math.round(sentiment.confidence <= 1 ? sentiment.confidence * 100 : sentiment.confidence)}%
+                    </Typography>
+                  )}
                 </Stack>
+                {factorTags.length > 0 && (
+                  <Stack direction="row" spacing={0.45} useFlexGap flexWrap="wrap" sx={{ mt: 0.35 }}>
+                    {factorTags.map((id) => (
+                      <Chip
+                        key={id}
+                        label={factorName(id)}
+                        size="small"
+                        sx={{ height: 19, borderRadius: '6px', bgcolor: qh.primarySoft, color: qh.primaryDeep, fontSize: 9.3, '& .MuiChip-label': { px: 0.65 } }}
+                      />
+                    ))}
+                  </Stack>
+                )}
               </Box>
             );
           })}

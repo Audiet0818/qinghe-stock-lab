@@ -74,15 +74,34 @@ export function createIntelHandlers(service, { logger = console } = {}) {
       if (req.query.sort !== undefined && typeof req.query.sort !== 'string') {
         throw new IntelError('INVALID_SORT', 'sort 必须是字符串', { status: 400 });
       }
+      if (req.query.sentiment !== undefined && typeof req.query.sentiment !== 'string') {
+        throw new IntelError('INVALID_SENTIMENT', 'sentiment 必须是字符串', { status: 400 });
+      }
+      if (req.query.factor !== undefined && typeof req.query.factor !== 'string') {
+        throw new IntelError('INVALID_FACTOR', 'factor 必须是字符串', { status: 400 });
+      }
       if (req.query.limit !== undefined && typeof req.query.limit !== 'string') {
         throw new IntelError('INVALID_LIMIT', 'limit 必须是单个整数', { status: 400 });
       }
       const result = await service.queryIntel({
         q: readString(req.query.q),
         category: req.query.category,
+        sentiment: req.query.sentiment,
+        factor: req.query.factor,
         sort: req.query.sort,
         refresh: parseRefresh(req.query.refresh),
         limit: parseLimit(req.query.limit, 30),
+      });
+      res.json(result);
+    }),
+
+    radar: wrap(async (req, res) => {
+      if (req.query.limit !== undefined && typeof req.query.limit !== 'string') {
+        throw new IntelError('INVALID_LIMIT', 'limit 必须是单个整数', { status: 400 });
+      }
+      const result = await service.getRadar({
+        limit: parseLimit(req.query.limit, 25),
+        refresh: parseRefresh(req.query.refresh),
       });
       res.json(result);
     }),

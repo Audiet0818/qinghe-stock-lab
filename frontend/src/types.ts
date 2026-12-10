@@ -180,9 +180,80 @@ export const RANGE_LABEL: Record<RangeKey, string> = {
 };
 
 /** 场外情报分类；all 仅用于筛选。 */
-export type IntelCategory = 'all' | 'news' | 'announcement' | 'report';
+export type IntelCategory = 'all' | 'news' | 'announcement' | 'report' | 'flash' | 'social';
 export type IntelItemCategory = Exclude<IntelCategory, 'all'>;
-export type IntelSort = 'heat' | 'relevance' | 'time';
+export type IntelSort = 'heat' | 'relevance' | 'time' | 'sentiment_abs';
+
+/** 情感极性；mixed 表示多空分歧。 */
+export type SentimentLabel = 'bullish' | 'bearish' | 'neutral' | 'mixed';
+export type SentimentFilter = 'all' | SentimentLabel;
+
+/** 六大特殊场外因素。 */
+export type SignalFactorId =
+  | 'geopolitics'
+  | 'macro_policy'
+  | 'industry_event'
+  | 'commodity_fx'
+  | 'social_sentiment'
+  | 'governance_reg';
+export type FactorFilter = 'all' | SignalFactorId;
+
+export interface SignalFactor {
+  id: SignalFactorId;
+  name: string;
+  description?: string;
+  count?: Numeric;
+  avgScore?: Numeric;
+}
+
+export interface SentimentSignal {
+  term: string;
+  polarity?: SentimentLabel;
+  weight?: Numeric;
+  factor?: SignalFactorId | string;
+  negated?: boolean;
+}
+
+export interface TransmissionInfo {
+  trigger?: string;
+  sectors?: string[];
+  symbols?: string[];
+  direction?: SentimentLabel;
+  impact?: string;
+}
+
+export interface SentimentInfo {
+  score?: Numeric;
+  label?: SentimentLabel;
+  confidence?: Numeric;
+  intensity?: string;
+  factors?: string[];
+  entities?: string[];
+  signals?: SentimentSignal[];
+  transmission?: TransmissionInfo[];
+}
+
+export interface SentimentCounts {
+  bullish?: Numeric;
+  bearish?: Numeric;
+  neutral?: Numeric;
+  mixed?: Numeric;
+}
+
+export interface SentimentDistribution extends SentimentCounts {
+  bullishRatio?: Numeric;
+  bearishRatio?: Numeric;
+}
+
+export interface SentimentSummary {
+  overallScore?: Numeric;
+  overallLabel?: SentimentLabel;
+  counts?: SentimentCounts;
+  bullishRatio?: Numeric;
+  bearishRatio?: Numeric;
+  factorBreakdown?: SignalFactor[];
+  topSignals?: IntelItem[];
+}
 
 export interface IntelItem {
   id: string;
@@ -206,6 +277,7 @@ export interface IntelItem {
   relevanceScore?: Numeric;
   heatScore?: Numeric;
   fetchedAt?: string | null;
+  sentiment?: SentimentInfo | null;
 }
 
 export interface IntelSourceStatus {
@@ -233,10 +305,13 @@ export interface IntelResponse {
   symbol?: string | null;
   stockName?: string | null;
   category?: IntelCategory;
+  sentiment?: SentimentFilter;
+  factor?: FactorFilter;
   sort?: IntelSort;
   items: IntelItem[];
   total?: Numeric;
   stats?: IntelStats | null;
+  sentimentSummary?: SentimentSummary | null;
   sourcesStatus?: IntelSourceStatus[];
   metadata?: {
     cache?: CacheState;
@@ -247,6 +322,8 @@ export interface IntelResponse {
 
 export interface IntelStatus {
   sources?: IntelSourceStatus[];
+  factors?: SignalFactor[];
+  sentimentDistribution?: SentimentDistribution | null;
   storage?: {
     engine?: string;
     persistent?: boolean;
@@ -304,11 +381,13 @@ export interface IntelCollectResponse {
   queued?: Numeric;
 }
 
-export const INTEL_CATEGORIES: IntelCategory[] = ['all', 'news', 'announcement', 'report'];
+export const INTEL_CATEGORIES: IntelCategory[] = ['all', 'news', 'flash', 'social', 'announcement', 'report'];
 
 export const INTEL_CATEGORY_LABEL: Record<IntelCategory, string> = {
   all: '全部',
   news: '财经新闻',
+  flash: '7×24快讯',
+  social: '股吧舆情',
   announcement: '公司公告',
   report: '研报摘要',
 };
@@ -317,7 +396,53 @@ export const INTEL_SORT_LABEL: Record<IntelSort, string> = {
   heat: '热度排序',
   relevance: '相关性排序',
   time: '最新发布',
+  sentiment_abs: '信号强度排序',
 };
+
+export const SENTIMENT_LABEL: Record<SentimentLabel, string> = {
+  bullish: '偏多',
+  bearish: '偏空',
+  neutral: '中性',
+  mixed: '分歧',
+};
+
+export const SENTIMENT_FILTERS: SentimentFilter[] = ['all', 'bullish', 'bearish', 'mixed', 'neutral'];
+
+export const SENTIMENT_FILTER_LABEL: Record<SentimentFilter, string> = {
+  all: '全部情感',
+  bullish: '偏多',
+  bearish: '偏空',
+  mixed: '分歧',
+  neutral: '中性',
+};
+
+export const SIGNAL_FACTORS: SignalFactor[] = [
+  { id: 'geopolitics', name: '政要与地缘', description: '政要表态、关税、制裁、出口管制与地缘冲突' },
+  { id: 'macro_policy', name: '宏观与央行', description: '美联储、利率、CPI、非农与国内货币政策' },
+  { id: 'industry_event', name: '产业链事件', description: '科技巨头、算力芯片、订单、产能与新品' },
+  { id: 'commodity_fx', name: '大宗与外盘', description: '原油、黄金、锂铜、汇率与海外股指' },
+  { id: 'social_sentiment', name: '股吧与舆情', description: '股吧热议、散户情绪、多空投票与分歧讨论' },
+  { id: 'governance_reg', name: '治理与监管', description: '监管问询、诉讼、高管变动、回购与增减持' },
+];
+
+export const SIGNAL_FACTOR_LABEL: Record<SignalFactorId, string> = {
+  geopolitics: '政要与地缘',
+  macro_policy: '宏观与央行',
+  industry_event: '产业链事件',
+  commodity_fx: '大宗与外盘',
+  social_sentiment: '股吧与舆情',
+  governance_reg: '治理与监管',
+};
+
+export const FACTOR_FILTERS: FactorFilter[] = [
+  'all',
+  'geopolitics',
+  'macro_policy',
+  'industry_event',
+  'commodity_fx',
+  'social_sentiment',
+  'governance_reg',
+];
 
 /** 清洗规则的中文标签；后端新增规则时回退显示原始规则名。 */
 export const CLEANING_RULE_LABEL: Record<string, string> = {

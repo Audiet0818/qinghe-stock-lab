@@ -6,6 +6,8 @@
 
 import { createHash } from 'node:crypto';
 
+import { analyzeSentiment, summarizeSentiment } from './sentiment.js';
+
 const ENTITY_MAP = Object.freeze({
   nbsp: ' ',
   ensp: ' ',
@@ -38,7 +40,13 @@ const RULE_ORDER = Object.freeze([
 const DATE_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:[.:](\d{1,3}))?)?(?:\s*(Z|[+-]\d{2}:?\d{2}))?$/;
 const BEIJING_OFFSET_MINUTES = 8 * 60;
 const HALF_LIFE_HOURS = 48;
-const SOURCE_WEIGHTS = Object.freeze({ announcement: 1, report: 0.92, news: 0.85 });
+const SOURCE_WEIGHTS = Object.freeze({
+  announcement: 1,
+  report: 0.92,
+  news: 0.85,
+  flash: 0.88,
+  social: 0.82,
+});
 
 function orderedRules(rules) {
   const set = new Set(rules);
@@ -400,11 +408,25 @@ export function scoreItems(items, options = {}) {
  * @param {object} raw
  * @param {{stockName?: string|null, symbol?: string|null}} [defaults]
  */
+function splitFlashTitle(rawTitle) {
+  const text = String(rawTitle ?? '').trim();
+  const match = /^【([^】]{1,120})】\s*([\s\S]*)$/.exec(text);
+  if (!match) return { title: text, summary: '' };
+  return { title: match[1].trim(), summary: match[2].trim() };
+}
+
 export function cleanIntelItem(input = {}, defaults = {}) {
   const raw = input && typeof input === 'object' ? input : {};
   const stockName = raw.stockName ?? defaults.stockName ?? null;
-  const title = cleanText(raw.rawTitle ?? '', { stockName, stripCompanyPrefix: true });
-  const summary = cleanText(raw.rawSummary ?? '', { stockName, stripCompanyPrefix: false });
+  let titleSource = raw.rawTitle ?? '';
+  let summarySource = raw.rawSummary ?? '';
+  if (raw.category === 'flash') {
+    const parts = splitFlashTitle(titleSource);
+    titleSource = parts.title;
+    if (parts.summary && String(summarySource).trim() === '') summarySource = parts.summary;
+  }
+  const title = cleanText(titleSource, { stockName, stripCompanyPrefix: true });
+  const summary = cleanText(summarySource, { stockName, stripCompanyPrefix: false });
   const time = normalizeTimestamp(raw.rawPublishedAt);
   const cleaningRules = orderedRules([...title.rulesApplied, ...summary.rulesApplied, ...time.rulesApplied]);
 
@@ -443,7 +465,11 @@ export function cleanAndProcessItems(rawItems, options = {}) {
   const deduped = deduplicateItems(usable);
   const scored = scoreItems(deduped.items, options);
   const limit = Number.isFinite(options.limit) && options.limit > 0 ? Math.floor(options.limit) : null;
-  const items = limit === null ? scored : scored.slice(0, limit);
+  const selected = limit === null ? scored : scored.slice(0, limit);
+  const items = selected.map((item) => ({
+    ...item,
+    sentiment: analyzeSentiment(item, options),
+  }));
 
   const byCategory = {};
   for (const item of items) {
@@ -470,4 +496,8 @@ export default {
   scoreItems,
   cleanIntelItem,
   cleanAndProcessItems,
+  analyzeSentiment,
+  summarizeSentiment,
 };
+
+export { analyzeSentiment, summarizeSentiment };

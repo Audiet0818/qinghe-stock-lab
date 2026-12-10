@@ -187,13 +187,15 @@ test('scoreItems 的热度随时间衰减，来源权重与跨源印证会加分
     mergedSources: ['cninfo_ann'],
   };
   const old = { ...recent, publishedAt: '2026-11-01T10:00:00+08:00' };
-  const [recentAnn, oldAnn, oldNews, oldReport, oldCross] = scoreItems(
+  const [recentAnn, oldAnn, oldNews, oldReport, oldCross, oldFlash, oldSocial] = scoreItems(
     [
       { ...recent, category: 'announcement' },
       { ...old, category: 'announcement' },
       { ...old, category: 'news' },
       { ...old, category: 'report' },
       { ...old, category: 'news', mergedSources: ['cninfo_ann', 'eastmoney_ann'] },
+      { ...old, category: 'flash' },
+      { ...old, category: 'social' },
     ],
     { nowMs: NOW_MS },
   );
@@ -203,7 +205,9 @@ test('scoreItems 的热度随时间衰减，来源权重与跨源印证会加分
   assert.equal(oldCross.heatScore, oldNews.heatScore + 12);
   assert.equal(oldAnn.heatScore, 55);
   assert.equal(oldReport.heatScore, 51);
+  assert.equal(oldFlash.heatScore, 48);
   assert.equal(oldNews.heatScore, 47);
+  assert.equal(oldSocial.heatScore, 45);
 });
 
 test('cleanAndProcessItems 端到端清洗、跨源去重、评分并保留原始字段', () => {
@@ -305,6 +309,57 @@ test('cleanAndProcessItems 丢弃空标题并容忍 null 条目', () => {
   assert.equal(result.stats.rawCount, 2);
   assert.equal(result.stats.cleanedCount, 0);
   assert.deepEqual(result.items, []);
+});
+
+test('cleanIntelItem 对 flash 拆分【标题】正文，原有正文优先且保留原始串', () => {
+  const item = cleanIntelItem({
+    externalId: 'flash-1',
+    source: 'sina_flash',
+    sourceName: '新浪财经7×24',
+    category: 'flash',
+    rawTitle: '【布伦特原油期货涨幅扩大至1%】布伦特原油期货涨幅扩大至1%，报90.622美元/桶。',
+    rawSummary: '',
+    rawPublishedAt: '2026-12-10 21:18:00',
+    url: 'https://example.com/flash',
+  });
+  assert.equal(item.title, '布伦特原油期货涨幅扩大至1%');
+  assert.match(item.summary, /90\.622/);
+  assert.equal(item.rawTitle, '【布伦特原油期货涨幅扩大至1%】布伦特原油期货涨幅扩大至1%，报90.622美元/桶。');
+  assert.equal(item.rawSummary, '');
+  assert.equal(item.publishedAt, '2026-12-10T21:18:00+08:00');
+
+  const kept = cleanIntelItem({
+    category: 'flash',
+    source: 'eastmoney_flash',
+    rawTitle: '【贵州茅台增持】正文补充',
+    rawSummary: '接口给出的独立摘要',
+  });
+  assert.equal(kept.title, '贵州茅台增持');
+  assert.equal(kept.summary, '接口给出的独立摘要');
+});
+
+test('cleanAndProcessItems 为每条结果挂载情感与传导分析', () => {
+  const result = cleanAndProcessItems([
+    {
+      externalId: 'sent-1',
+      source: 'eastmoney_news',
+      sourceName: '东方财富新闻',
+      category: 'news',
+      rawTitle: '英伟达业绩超预期，黄仁勋称订单增长',
+      rawSummary: '',
+      rawPublishedAt: '2026-12-10 10:00:00',
+      url: 'https://example.com/sent',
+    },
+  ], { nowMs: NOW_MS });
+  assert.equal(result.items.length, 1);
+  const sentiment = result.items[0].sentiment;
+  assert.equal(sentiment.label, 'bullish');
+  assert.ok(sentiment.score > 0);
+  assert.ok(sentiment.confidence > 0);
+  assert.ok(sentiment.factors.includes('industry_event'));
+  assert.deepEqual(sentiment.entities, ['英伟达', '黄仁勋']);
+  assert.ok(Array.isArray(sentiment.transmission));
+  assert.ok(sentiment.transmission.length > 0);
 });
 
 test('cleanIntelItem 保留原始串并记录清洗规则，非法时间不抛出', () => {

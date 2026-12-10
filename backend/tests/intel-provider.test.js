@@ -11,10 +11,16 @@ import {
   CNINFO_STOCK_LIST,
   EM_ANN_ENDPOINT,
   EM_REPORT_ENDPOINT,
+  SINA_FLASH_ENDPOINT,
+  EM_FLASH_ENDPOINT,
+  GUBA_ENDPOINT,
   parseNewsJsonp,
   parseCninfoPayload,
   parseEastmoneyAnnouncements,
   parseEastmoneyReports,
+  parseSinaFlash,
+  parseEastmoneyFlash,
+  parseEastmoneyGuba,
   formatAuthor,
   trimDecimal,
   createIntelProvider,
@@ -101,6 +107,99 @@ const SZSE_PAYLOAD = {
   stockList: [{ code: '000002', orgId: 'gssz0000002', zwjc: '万科A' }],
 };
 
+const SINA_FLASH_PAYLOAD = {
+  result: {
+    status: { code: 0 },
+    data: {
+      feed: {
+        list: [
+          {
+            id: 5270760,
+            rich_text: '【玛莎拉蒂纯电及增程车计划采用尊界新能源汽车品牌】12月10日晚间，江淮汽车与贵州茅台签署合作协议，白酒渠道与新能源汽车跨界合作。',
+            create_time: '2026-12-10 21:23:59',
+            commentid: 'live:finance-152-5270760:0',
+            tag: [{ name: '公司' }, { name: '汽车' }],
+            ext: JSON.stringify({
+              stocks: [
+                { market: 'cn', symbol: 'sh600418', key: '江淮汽车' },
+                { market: 'cn', symbol: 'sh600519', key: '贵州茅台' },
+              ],
+              docurl: 'https://finance.sina.com.cn/7x24/2026-12-10/doc-inabc.shtml',
+            }),
+          },
+          {
+            id: 5270761,
+            rich_text: '【美联储官员：通胀仍具粘性】美联储官员表示，当前通胀仍具粘性，降息节奏需要谨慎。',
+            create_time: '2026-12-10 21:20:00',
+            commentid: 'live:finance-152-5270761:0',
+            tag: [{ name: '宏观' }],
+            ext: JSON.stringify({ stocks: [] }),
+          },
+        ],
+      },
+    },
+  },
+};
+
+const EM_FLASH_PAYLOAD = {
+  req_trace: 'test',
+  code: '1',
+  message: 'success',
+  data: {
+    fastNewsList: [
+      {
+        summary: '布伦特原油期货涨幅扩大至1%，报90.622美元/桶。',
+        code: '202612103952596120',
+        showTime: '2026-12-10 21:18:00',
+        title: '布伦特原油期货涨幅扩大至1%',
+        stockList: ['90.BK1361'],
+        pinglun_Num: 0,
+      },
+      {
+        summary: '贵州茅台公告称，控股股东增持计划实施完毕，白酒板块关注度提升。',
+        code: '202612103952599127',
+        showTime: '2026-12-10 21:10:00',
+        title: '贵州茅台：控股股东增持计划实施完毕',
+        stockList: ['1.600519', '90.BK0477'],
+        pinglun_Num: 3,
+      },
+    ],
+  },
+};
+
+const GUBA_PAYLOAD = {
+  count: 2,
+  rc: 1,
+  me: '操作成功',
+  error_code: 0,
+  re: [
+    {
+      htid: 12378,
+      nickname: '白酒股集体拉升，诱多还是洗盘？',
+      desc: '12月10日，白酒板块反弹，贵州茅台、五粮液同步走强。',
+      postNumber: 5801,
+      clickNumber: 1014717,
+      stock_list: [
+        { code: 'zssh0600519', qcode: '600519', name: '贵州茅台' },
+        { code: 'zssz000858', qcode: '000858', name: '五粮液' },
+      ],
+      voteInfo: { title: '白酒股冲高回落，诱多还是洗盘？' },
+    },
+    {
+      htid: 12281,
+      nickname: '英伟达提交季报：黄仁勋年薪降至1美元',
+      desc: '特朗普表示希望英伟达重新聘用黄仁勋。',
+      postNumber: 3291,
+      clickNumber: 441221,
+      stock_list: [
+        { qcode: 'BK1138', name: '液冷服务器' },
+        { qcode: 'NVDA', name: '英伟达' },
+      ],
+      voteInfo: { title: '黄仁勋会不会二次离职英伟达？' },
+    },
+  ],
+};
+
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -125,6 +224,9 @@ function successHandlers(overrides = {}) {
     },
     emAnn: () => jsonResponse(EM_ANN_PAYLOAD),
     report: () => jsonResponse(REPORT_PAYLOAD),
+    sina: () => jsonResponse(SINA_FLASH_PAYLOAD),
+    emFlash: () => jsonResponse(EM_FLASH_PAYLOAD),
+    guba: () => jsonResponse(GUBA_PAYLOAD),
     ...overrides,
   };
 }
@@ -145,6 +247,9 @@ function createFetchMock(overrides = {}) {
     else if (href.startsWith(CNINFO_ENDPOINT)) handler = overrides.cninfo;
     else if (href.startsWith(EM_ANN_ENDPOINT)) handler = overrides.emAnn;
     else if (href.startsWith(EM_REPORT_ENDPOINT)) handler = overrides.report;
+    else if (href.startsWith(SINA_FLASH_ENDPOINT)) handler = overrides.sina;
+    else if (href.startsWith(EM_FLASH_ENDPOINT)) handler = overrides.emFlash;
+    else if (href.startsWith(GUBA_ENDPOINT)) handler = overrides.guba;
     else throw new Error('unexpected request: ' + href);
     if (typeof handler !== 'function') throw new Error('no handler for: ' + href);
     return handler(href, init, record);
@@ -172,23 +277,31 @@ function createProvider(overrides = {}, options = {}) {
   return { provider, calls: mock.calls };
 }
 
-test('INTEL_SOURCES 与 info 暴露四源契约元数据', () => {
-  assert.equal(INTEL_SOURCES.length, 4);
+test('INTEL_SOURCES 与 info 暴露七源契约元数据', () => {
+  assert.equal(INTEL_SOURCES.length, 7);
   assert.deepEqual(INTEL_SOURCES.map((source) => source.id), [
     'eastmoney_news',
     'cninfo_ann',
     'eastmoney_ann',
     'eastmoney_report',
+    'sina_flash',
+    'eastmoney_flash',
+    'eastmoney_guba',
   ]);
   assert.deepEqual(INTEL_SOURCES.map((source) => source.category), [
     'news',
     'announcement',
     'announcement',
     'report',
+    'flash',
+    'flash',
+    'social',
   ]);
   assert.equal(INTEL_SOURCES[0].supportsKeyword, true);
   assert.equal(INTEL_SOURCES[0].supportsSymbol, true);
   assert.equal(INTEL_SOURCES[2].supportsKeyword, false);
+  assert.equal(INTEL_SOURCES[4].supportsSymbol, true);
+  assert.equal(INTEL_SOURCES[6].category, 'social');
   assert.equal(CORE_ORG_IDS['600519'], 'gssh0600519');
   const provider = createIntelProvider({ fetch: async () => textResponse(NEWS_JSONP) });
   assert.equal(provider.info(), INTEL_SOURCES);
@@ -257,6 +370,51 @@ test('parseEastmoneyReports 组合摘要、作者、评级和 PDF 地址', () =>
   assert.equal(items[0].extra.predictThisYearPe, '21.57');
 });
 
+test('parseSinaFlash 拆分【标题】正文并提取关联股票', () => {
+  const items = parseSinaFlash(SINA_FLASH_PAYLOAD, { limit: 5 });
+  assert.equal(items.length, 2);
+  assert.equal(items[0].source, 'sina_flash');
+  assert.equal(items[0].category, 'flash');
+  assert.equal(items[0].rawTitle, '玛莎拉蒂纯电及增程车计划采用尊界新能源汽车品牌');
+  assert.match(items[0].rawSummary, /江淮汽车/);
+  assert.equal(items[0].rawPublishedAt, '2026-12-10 21:23:59');
+  assert.equal(items[0].url, 'https://finance.sina.com.cn/7x24/2026-12-10/doc-inabc.shtml');
+  assert.deepEqual(items[0].extra.stocks.map((entry) => entry.code), ['600418', '600519']);
+  assert.deepEqual(items[0].extra.tags, ['公司', '汽车']);
+  assert.equal(parseSinaFlash(SINA_FLASH_PAYLOAD, { limit: 1 }).length, 1);
+});
+
+test('parseEastmoneyFlash 解析快讯字段、股票列表和详情地址', () => {
+  const items = parseEastmoneyFlash(EM_FLASH_PAYLOAD, { limit: 5 });
+  assert.equal(items.length, 2);
+  assert.equal(items[0].source, 'eastmoney_flash');
+  assert.equal(items[0].category, 'flash');
+  assert.equal(items[0].rawTitle, '布伦特原油期货涨幅扩大至1%');
+  assert.match(items[0].rawSummary, /90\.622/);
+  assert.equal(items[0].url, 'https://finance.eastmoney.com/a/202612103952596120.html');
+  assert.deepEqual(items[1].extra.stockList.map((entry) => entry.code), ['600519']);
+  assert.equal(items[1].extra.pinglunNum, 3);
+});
+
+test('parseEastmoneyGuba 解析热议话题、讨论量、投票和关联股票', () => {
+  const items = parseEastmoneyGuba(GUBA_PAYLOAD, { limit: 5 });
+  assert.equal(items.length, 2);
+  assert.equal(items[0].source, 'eastmoney_guba');
+  assert.equal(items[0].category, 'social');
+  assert.equal(items[0].rawTitle, '白酒股集体拉升，诱多还是洗盘？');
+  assert.match(items[0].rawSummary, /投票：白酒股冲高回落/);
+  assert.equal(items[0].url, 'https://guba.eastmoney.com/topic,newtopic,12378.html');
+  assert.equal(items[0].extra.postNumber, 5801);
+  assert.equal(items[0].extra.clickNumber, 1014717);
+  assert.deepEqual(items[0].extra.stockList.map((entry) => entry.code), ['600519', '000858']);
+});
+
+test('三个新源解析器对缺失列表抛出 INTEL_BAD_RESPONSE', () => {
+  assert.throws(() => parseSinaFlash({}), (error) => error.code === 'INTEL_BAD_RESPONSE');
+  assert.throws(() => parseEastmoneyFlash({ data: {} }), (error) => error.code === 'INTEL_BAD_RESPONSE');
+  assert.throws(() => parseEastmoneyGuba({}), (error) => error.code === 'INTEL_BAD_RESPONSE');
+});
+
 test('formatAuthor 与 trimDecimal 处理真实字段变体', () => {
   assert.equal(formatAuthor(['11000214820.蔡雪昱', '11000439031.张子健'], null), '蔡雪昱、张子健');
   assert.equal(formatAuthor(null, '蔡雪昱,张子健'), '蔡雪昱、张子健');
@@ -271,13 +429,13 @@ test('formatAuthor 与 trimDecimal 处理真实字段变体', () => {
   assert.equal(trimDecimal(null), null);
 });
 
-test('代码模式并行抓取四源并带正确 URL/body 参数', async () => {
+test('代码模式并行抓取七源并带正确 URL/body 参数', async () => {
   const { provider, calls } = createProvider();
   const result = await provider.fetchIntel({ symbol: '600519', limit: 3 });
 
-  assert.equal(calls.length, 4);
-  assert.equal(result.sourcesStatus.length, 4);
-  assert.equal(result.rawItems.length, 5);
+  assert.equal(calls.length, 7);
+  assert.equal(result.sourcesStatus.length, 7);
+  assert.equal(result.rawItems.length, 8);
   for (const status of result.sourcesStatus) {
     assert.equal(status.ok, true, status.id + ': ' + status.error);
     assert.ok(status.durationMs >= 0);
@@ -287,6 +445,9 @@ test('代码模式并行抓取四源并带正确 URL/body 参数', async () => {
   assert.equal(statusOf(result, 'cninfo_ann').count, 1);
   assert.equal(statusOf(result, 'eastmoney_ann').count, 1);
   assert.equal(statusOf(result, 'eastmoney_report').count, 1);
+  assert.equal(statusOf(result, 'sina_flash').count, 1);
+  assert.equal(statusOf(result, 'eastmoney_flash').count, 1);
+  assert.equal(statusOf(result, 'eastmoney_guba').count, 1);
   assert.equal(result.fetchedAt, '2026-12-10T04:00:00.000Z');
 
   const newsCall = callsFor(calls, NEWS_ENDPOINT)[0];
@@ -315,18 +476,39 @@ test('代码模式并行抓取四源并带正确 URL/body 参数', async () => {
   assert.match(reportParam.get('beginTime'), /^\d{4}-\d{2}-\d{2}$/);
   assert.match(reportParam.get('endTime'), /^\d{4}-\d{2}-\d{2}$/);
 
+  const sinaParam = new URL(callsFor(calls, SINA_FLASH_ENDPOINT)[0].url).searchParams;
+  assert.equal(sinaParam.get('page_size'), '3');
+  assert.equal(sinaParam.get('pagesize'), '3');
+  assert.equal(sinaParam.get('zhibo_id'), '152');
+  const flashParam = new URL(callsFor(calls, EM_FLASH_ENDPOINT)[0].url).searchParams;
+  assert.equal(flashParam.get('pageSize'), '3');
+  assert.equal(flashParam.get('fastColumn'), '102');
+  const gubaParam = new URL(callsFor(calls, GUBA_ENDPOINT)[0].url).searchParams;
+  assert.equal(gubaParam.get('param'), 'ps=3&p=1');
+  assert.equal(gubaParam.get('path'), 'newtopic/api/Topic/HomePageListRead');
+
   const newsItem = result.rawItems.find((item) => item.source === 'eastmoney_news');
   assert.equal(newsItem.symbol, '600519');
   assert.equal(newsItem.stockName, '贵州茅台');
+  const flashItem = result.rawItems.find((item) => item.source === 'eastmoney_flash');
+  assert.equal(flashItem.symbol, '600519');
+  assert.equal(result.rawItems.find((item) => item.source === 'sina_flash').symbol, '600519');
+  assert.equal(result.rawItems.find((item) => item.source === 'eastmoney_guba').symbol, '600519');
 });
 
-test('关键词模式只抓新闻与巨潮全文，不请求东财公告/研报', async () => {
+test('关键词模式抓新闻、巨潮与三个新源，不请求东财公告/研报', async () => {
   const { provider, calls } = createProvider();
   const result = await provider.fetchIntel({ query: '白酒', limit: 4 });
 
-  assert.equal(calls.length, 2);
-  assert.deepEqual(result.sourcesStatus.map((status) => status.id), ['eastmoney_news', 'cninfo_ann']);
-  assert.equal(result.rawItems.length, 3);
+  assert.equal(calls.length, 5);
+  assert.deepEqual(result.sourcesStatus.map((status) => status.id), [
+    'eastmoney_news',
+    'cninfo_ann',
+    'sina_flash',
+    'eastmoney_flash',
+    'eastmoney_guba',
+  ]);
+  assert.equal(result.rawItems.length, 6);
 
   const newsParam = JSON.parse(new URL(callsFor(calls, NEWS_ENDPOINT)[0].url).searchParams.get('param'));
   assert.equal(newsParam.keyword, '白酒');
@@ -340,21 +522,50 @@ test('关键词模式只抓新闻与巨潮全文，不请求东财公告/研报'
   const cninfoItem = result.rawItems.find((item) => item.source === 'cninfo_ann');
   assert.equal(cninfoItem.symbol, '688156');
   assert.equal(cninfoItem.sourceName, '巨潮资讯公告');
+  assert.equal(statusOf(result, 'sina_flash').count, 1);
+  assert.equal(statusOf(result, 'eastmoney_flash').count, 1);
+  assert.equal(statusOf(result, 'eastmoney_guba').count, 1);
+});
+
+test('global、空 query 与全球信号走四源雷达并注入主题词', async () => {
+  for (const input of [{}, { query: 'global' }, { query: '全球信号' }]) {
+    const { provider, calls } = createProvider();
+    const result = await provider.fetchIntel(input);
+    assert.equal(calls.length, 4, JSON.stringify(input));
+    assert.deepEqual(result.sourcesStatus.map((status) => status.id), [
+      'sina_flash',
+      'eastmoney_flash',
+      'eastmoney_guba',
+      'eastmoney_news',
+    ]);
+    assert.equal(result.rawItems.length, 8);
+    const newsParam = JSON.parse(new URL(callsFor(calls, NEWS_ENDPOINT)[0].url).searchParams.get('param'));
+    assert.equal(newsParam.keyword, '特朗普 美联储 关税 芯片');
+    for (const status of result.sourcesStatus) {
+      assert.equal(status.ok, true, status.id + ': ' + status.error);
+      assert.equal(status.count, 2);
+    }
+  }
 });
 
 test('limit 被限制在 1..50，六位 query 自动按代码模式处理', async () => {
   const { provider, calls } = createProvider();
   const result = await provider.fetchIntel({ query: '600519', limit: 999 });
 
-  assert.equal(result.sourcesStatus.length, 4);
+  assert.equal(result.sourcesStatus.length, 7);
   const newsParam = JSON.parse(new URL(callsFor(calls, NEWS_ENDPOINT)[0].url).searchParams.get('param'));
   assert.equal(newsParam.param.cmsArticleWebOld.pageSize, 50);
   assert.equal(new URLSearchParams(callsFor(calls, CNINFO_ENDPOINT)[0].body).get('pageSize'), '50');
   assert.equal(new URL(callsFor(calls, EM_ANN_ENDPOINT)[0].url).searchParams.get('page_size'), '50');
   assert.equal(new URL(callsFor(calls, EM_REPORT_ENDPOINT)[0].url).searchParams.get('pageSize'), '50');
+  const sinaParam = new URL(callsFor(calls, SINA_FLASH_ENDPOINT)[0].url).searchParams;
+  assert.equal(sinaParam.get('page_size'), '50');
+  assert.equal(sinaParam.get('pagesize'), '50');
+  assert.equal(new URL(callsFor(calls, EM_FLASH_ENDPOINT)[0].url).searchParams.get('pageSize'), '50');
+  assert.equal(new URL(callsFor(calls, GUBA_ENDPOINT)[0].url).searchParams.get('param'), 'ps=50&p=1');
 });
 
-test('巨型单源异常被隔离，其他三源仍返回数据并重试一次', async () => {
+test('巨型单源异常被隔离，其他六源仍返回数据并重试一次', async () => {
   let newsAttempts = 0;
   const { provider, calls } = createProvider({
     news: () => {
@@ -370,10 +581,17 @@ test('巨型单源异常被隔离，其他三源仍返回数据并重试一次',
   assert.equal(newsStatus.ok, false);
   assert.equal(newsStatus.code, 'INTEL_NETWORK_ERROR');
   assert.match(newsStatus.error, /news down/);
-  for (const id of ['cninfo_ann', 'eastmoney_ann', 'eastmoney_report']) {
+  for (const id of [
+    'cninfo_ann',
+    'eastmoney_ann',
+    'eastmoney_report',
+    'sina_flash',
+    'eastmoney_flash',
+    'eastmoney_guba',
+  ]) {
     assert.equal(statusOf(result, id).ok, true, id);
   }
-  assert.equal(result.rawItems.length, 3);
+  assert.equal(result.rawItems.length, 6);
 });
 
 test('5xx 自动重试一次后成功，404 不重试', async () => {
@@ -467,6 +685,9 @@ test('外部 signal 已取消时不发任何请求且不熔断', async () => {
     'INTEL_ABORTED',
     'INTEL_ABORTED',
     'INTEL_ABORTED',
+    'INTEL_ABORTED',
+    'INTEL_ABORTED',
+    'INTEL_ABORTED',
   ]);
 });
 
@@ -511,12 +732,18 @@ test('巨潮代码表找不到 orgId 时仅该源失败并返回 INTEL_ORG_UNKNO
   assert.equal(statusOf(result, 'eastmoney_report').ok, true);
 });
 
-test('缺少 fetch、空 query 与空输入给出明确错误', async () => {
+test('缺少 fetch 报 INTEL_FETCH_MISSING，空 query 不再报错而进入全球雷达', async () => {
   assert.throws(
     () => createIntelProvider({ fetch: null }),
     (error) => error instanceof IntelProviderError && error.code === 'INTEL_FETCH_MISSING',
   );
-  const provider = createIntelProvider({ fetch: async () => textResponse(NEWS_JSONP) });
-  const error = await provider.fetchIntel({ query: '   ' }).catch((caught) => caught);
-  assert.equal(error.code, 'INTEL_QUERY_REQUIRED');
+  const { provider, calls } = createProvider();
+  const result = await provider.fetchIntel({ query: '   ' });
+  assert.equal(calls.length, 4);
+  assert.deepEqual(result.sourcesStatus.map((status) => status.id), [
+    'sina_flash',
+    'eastmoney_flash',
+    'eastmoney_guba',
+    'eastmoney_news',
+  ]);
 });

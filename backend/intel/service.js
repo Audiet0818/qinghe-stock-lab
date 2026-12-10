@@ -23,8 +23,20 @@ const CORE_BY_NAME = new Map(CORE_STOCKS.map((stock) => [stock.name, stock]));
 
 const PREWARM_SYMBOLS = ['600519', '300750'];
 const MAX_COLLECT_SYMBOLS = 20;
-const CATEGORY_VALUES = ['all', 'news', 'announcement', 'report'];
-const SORT_VALUES = ['heat', 'relevance', 'time'];
+const CATEGORY_VALUES = ['all', 'news', 'announcement', 'report', 'flash', 'social'];
+const SENTIMENT_VALUES = ['all', 'bullish', 'bearish', 'neutral', 'mixed'];
+const SORT_VALUES = ['heat', 'relevance', 'time', 'sentiment_abs'];
+const FALLBACK_FACTOR_CATALOG = Object.freeze([
+  { id: 'geopolitics', name: '地缘政治' },
+  { id: 'macro_policy', name: '宏观政策' },
+  { id: 'industry_event', name: '行业事件' },
+  { id: 'commodity_fx', name: '商品与汇率' },
+  { id: 'social_sentiment', name: '社情情绪' },
+  { id: 'governance_reg', name: '公司治理与监管' },
+]);
+const FACTOR_IDS = FALLBACK_FACTOR_CATALOG.map((factor) => factor.id);
+const FACTOR_VALUES = ['all', ...FACTOR_IDS];
+const SENTIMENT_LABELS = ['bullish', 'bearish', 'neutral', 'mixed'];
 const PUBLIC_ITEM_FIELDS = [
   'id',
   'symbol',
@@ -46,6 +58,7 @@ const PUBLIC_ITEM_FIELDS = [
   'cleaningRules',
   'relevanceScore',
   'heatScore',
+  'sentiment',
   'fetchedAt',
 ];
 
@@ -124,10 +137,124 @@ function categoryFromSource(source) {
   if (text.includes('report')) {
     return 'report';
   }
+  if (text.includes('flash')) {
+    return 'flash';
+  }
+  if (text.includes('guba') || text.includes('social')) {
+    return 'social';
+  }
   if (text.includes('ann')) {
     return 'announcement';
   }
   return 'news';
+}
+
+function clamp(value, min, max, fallback = 0) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return fallback;
+  }
+  return Math.max(min, Math.min(max, number));
+}
+
+function defaultSentiment() {
+  return {
+    score: 0,
+    label: 'neutral',
+    confidence: 0,
+    intensity: 'low',
+    factors: [],
+    entities: [],
+    signals: [],
+    transmission: [],
+  };
+}
+
+function normalizeSentiment(raw, fallback = defaultSentiment()) {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const previous = fallback && typeof fallback === 'object' ? fallback : defaultSentiment();
+  return {
+    score: clamp(source.score, -100, 100, clamp(previous.score, -100, 100, 0)),
+    label: SENTIMENT_LABELS.includes(source.label)
+      ? source.label
+      : (SENTIMENT_LABELS.includes(previous.label) ? previous.label : 'neutral'),
+    confidence: clamp(source.confidence, 0, 100, clamp(previous.confidence, 0, 100, 0)),
+    intensity: ['low', 'medium', 'high'].includes(source.intensity)
+      ? source.intensity
+      : (['low', 'medium', 'high'].includes(previous.intensity) ? previous.intensity : 'low'),
+    factors: Array.isArray(source.factors)
+      ? source.factors.filter((value) => FACTOR_IDS.includes(value))
+      : (Array.isArray(previous.factors) ? previous.factors : []),
+    entities: Array.isArray(source.entities)
+      ? source.entities.filter((value) => typeof value === 'string' && value !== '')
+      : (Array.isArray(previous.entities) ? previous.entities : []),
+    signals: Array.isArray(source.signals)
+      ? source.signals.filter((entry) => entry && typeof entry === 'object')
+      : (Array.isArray(previous.signals) ? previous.signals : []),
+    transmission: Array.isArray(source.transmission)
+      ? source.transmission.filter((entry) => entry && typeof entry === 'object')
+      : (Array.isArray(previous.transmission) ? previous.transmission : []),
+  };
+}
+
+function fallbackSummary(items) {
+  const counts = { bullish: 0, bearish: 0, neutral: 0, mixed: 0 };
+  const factors = new Map(FALLBACK_FACTOR_CATALOG.map((factor) => [factor.id, { count: 0, total: 0 }]));
+  let scoreTotal = 0;
+  for (const item of items) {
+    const sentiment = normalizeSentiment(item?.sentiment);
+    scoreTotal += sentiment.score;
+    if (Object.prototype.hasOwnProperty.call(counts, sentiment.label)) {
+      counts[sentiment.label] += 1;
+    }
+    for (const id of new Set(sentiment.factors)) {
+      const bucket = factors.get(id);
+      if (bucket) {
+        bucket.count += 1;
+        bucket.total += sentiment.score;
+      }
+    }
+  }
+  const total = items.length;
+  const overallScore = total === 0 ? 0 : round4(scoreTotal / total);
+  let overallLabel = 'neutral';
+  if (overallScore >= 20) {
+    overallLabel = 'bullish';
+  } else if (overallScore <= -20) {
+    overallLabel = 'bearish';
+  }
+  const topSignals = items
+    .filter((item) => item?.sentiment)
+    .slice()
+    .sort((a, b) => Math.abs(b.sentiment.score ?? 0) - Math.abs(a.sentiment.score ?? 0))
+    .slice(0, 5)
+    .map((item) => ({
+      id: item.id ?? null,
+      title: item.title ?? '',
+      sourceName: item.sourceName ?? item.source ?? '',
+      score: Number(item.sentiment.score ?? 0),
+      label: item.sentiment.label ?? 'neutral',
+      factors: Array.isArray(item.sentiment.factors) ? item.sentiment.factors : [],
+      entities: Array.isArray(item.sentiment.entities) ? item.sentiment.entities : [],
+      transmission: Array.isArray(item.sentiment.transmission) ? item.sentiment.transmission : [],
+    }));
+  return {
+    overallScore,
+    overallLabel,
+    counts,
+    bullishRatio: total === 0 ? 0 : round4(counts.bullish / total),
+    bearishRatio: total === 0 ? 0 : round4(counts.bearish / total),
+    factorBreakdown: FALLBACK_FACTOR_CATALOG.map((factor) => {
+      const bucket = factors.get(factor.id);
+      return {
+        id: factor.id,
+        name: factor.name,
+        count: bucket.count,
+        avgScore: bucket.count === 0 ? 0 : round4(bucket.total / bucket.count),
+      };
+    }),
+    topSignals,
+  };
 }
 
 function readAuthor(value) {
@@ -161,14 +288,14 @@ function publicItem(item) {
 
 function resolveQuery(raw) {
   const query = typeof raw === 'string' ? raw.trim() : '';
-  if (query === '') {
+  if (query === '' || query === 'global' || query === '全球信号') {
     return {
-      key: 'all',
-      query: '',
-      queryType: 'all',
+      key: 'global',
+      query,
+      queryType: 'global',
       symbol: null,
       stockName: null,
-      fetchQuery: 'A股',
+      fetchQuery: 'global',
     };
   }
 
@@ -230,6 +357,13 @@ export function createIntelService(options = {}) {
   }
 
   const cleaner = options.cleaner;
+  const sentimentOption = options.sentiment;
+  const sentimentApi = sentimentOption?.analyzeSentiment
+    ? sentimentOption
+    : (sentimentOption?.default?.analyzeSentiment ? sentimentOption.default : null);
+  const factorCatalog = Array.isArray(sentimentApi?.FACTOR_CATALOG) && sentimentApi.FACTOR_CATALOG.length > 0
+    ? sentimentApi.FACTOR_CATALOG
+    : FALLBACK_FACTOR_CATALOG;
   const clock = typeof options.now === 'function' ? options.now : () => Date.now();
   const logger = options.logger ?? console;
   const ttlSeconds = positiveInt(
@@ -311,6 +445,43 @@ export function createIntelService(options = {}) {
     return timeMs - fetched < ttlSeconds * 1000;
   }
 
+  let sentimentWarned = false;
+
+  function analyzeItem(item, target) {
+    if (typeof sentimentApi?.analyzeSentiment === 'function') {
+      try {
+        return normalizeSentiment(sentimentApi.analyzeSentiment(item, {
+          query: target.query,
+          symbol: target.symbol,
+          stockName: target.stockName,
+        }));
+      } catch (error) {
+        if (!sentimentWarned) {
+          sentimentWarned = true;
+          logger.warn?.('[qinghe-intel] 情感分析失败，使用中性结果:', error?.message ?? error);
+        }
+      }
+    }
+    return defaultSentiment();
+  }
+
+  function buildSentimentSummary(items) {
+    if (typeof sentimentApi?.summarizeSentiment === 'function') {
+      try {
+        const summary = sentimentApi.summarizeSentiment(items);
+        if (summary && typeof summary === 'object' && !Array.isArray(summary)) {
+          return summary;
+        }
+      } catch (error) {
+        if (!sentimentWarned) {
+          sentimentWarned = true;
+          logger.warn?.('[qinghe-intel] 情感聚合失败，使用本地聚合:', error?.message ?? error);
+        }
+      }
+    }
+    return fallbackSummary(items);
+  }
+
   function processRawItems(rawItems, target) {
     const list = Array.isArray(rawItems) ? rawItems : [];
     const cleaned = [];
@@ -368,8 +539,12 @@ export function createIntelService(options = {}) {
       stockName: target.stockName,
       nowMs: nowMs(),
     });
-    const items = Array.isArray(scored) ? scored : dedupedItems;
-    const byCategory = { news: 0, announcement: 0, report: 0 };
+    const scoredItems = Array.isArray(scored) ? scored : dedupedItems;
+    const items = scoredItems.map((item) => ({
+      ...item,
+      sentiment: analyzeItem(item, target),
+    }));
+    const byCategory = { news: 0, announcement: 0, report: 0, flash: 0, social: 0 };
     for (const item of items) {
       const category = item.category;
       if (Object.prototype.hasOwnProperty.call(byCategory, category)) {
@@ -784,14 +959,25 @@ export function createIntelService(options = {}) {
     const category = resolved.category ?? 'all';
     const sort = resolved.sort ?? 'heat';
     const limit = resolved.limit ?? 30;
+    const sentiment = resolved.sentiment ?? 'all';
+    const factor = resolved.factor ?? 'all';
     const items = store.queryItems({
       query: resolved.key,
       category,
+      sentiment,
+      factor,
       sort,
       limit,
     });
-    const total = store.countItems({ query: resolved.key, category });
+    const total = store.countItems({ query: resolved.key, category, sentiment, factor });
     const byCategory = store.countByCategory({ query: resolved.key });
+    const summaryItems = store.queryItems({
+      query: resolved.key,
+      category,
+      sort: 'time',
+      limit: 500,
+    });
+    const sentimentSummary = buildSentimentSummary(summaryItems);
     const cacheStats = cache?.stats ?? {};
     const storedFallback = store.countItems({ query: resolved.key });
     return {
@@ -810,6 +996,7 @@ export function createIntelService(options = {}) {
         storedCount: Number(cacheStats.storedCount ?? storedFallback),
         byCategory,
       },
+      sentimentSummary,
       sourcesStatus: Array.isArray(sourcesStatus)
         ? sourcesStatus
         : (Array.isArray(cache?.sourcesStatus) ? cache.sourcesStatus : []),
@@ -830,12 +1017,20 @@ export function createIntelService(options = {}) {
     const query = typeof rawQuery === 'string' ? rawQuery.trim() : '';
     const category = input.category === undefined ? 'all' : String(input.category);
     const sort = input.sort === undefined ? 'heat' : String(input.sort);
+    const sentiment = input.sentiment === undefined ? 'all' : String(input.sentiment);
+    const factor = input.factor === undefined ? 'all' : String(input.factor);
     const limit = input.limit === undefined ? 30 : Number(input.limit);
     if (!CATEGORY_VALUES.includes(category)) {
-      throw new IntelError('INVALID_CATEGORY', 'category 只支持 all、news、announcement、report', { status: 400 });
+      throw new IntelError('INVALID_CATEGORY', 'category 只支持 all、news、announcement、report、flash、social', { status: 400 });
+    }
+    if (!SENTIMENT_VALUES.includes(sentiment)) {
+      throw new IntelError('INVALID_SENTIMENT', 'sentiment 只支持 all、bullish、bearish、neutral、mixed', { status: 400 });
+    }
+    if (!FACTOR_VALUES.includes(factor)) {
+      throw new IntelError('INVALID_FACTOR', 'factor 只支持 all 或 6 个情感因素之一', { status: 400 });
     }
     if (!SORT_VALUES.includes(sort)) {
-      throw new IntelError('INVALID_SORT', 'sort 只支持 heat、relevance、time', { status: 400 });
+      throw new IntelError('INVALID_SORT', 'sort 只支持 heat、relevance、time、sentiment_abs', { status: 400 });
     }
     if (!Number.isInteger(limit) || limit <= 0 || limit > 100) {
       throw new IntelError('INVALID_LIMIT', 'limit 必须是 1 到 100 的整数', { status: 400 });
@@ -844,6 +1039,8 @@ export function createIntelService(options = {}) {
     const resolved = {
       ...resolveQuery(query),
       category,
+      sentiment,
+      factor,
       sort,
       limit,
     };
@@ -901,6 +1098,23 @@ export function createIntelService(options = {}) {
     return buildResult(resolved, latest, 'miss', result.sourcesStatus ?? latest.sourcesStatus);
   }
 
+  function getRadar(input = {}) {
+    assertOpen();
+    const limit = input.limit === undefined ? 25 : Number(input.limit);
+    if (!Number.isInteger(limit) || limit <= 0 || limit > 100) {
+      throw new IntelError('INVALID_LIMIT', 'limit 必须是 1 到 100 的整数', { status: 400 });
+    }
+    return queryIntel({
+      q: 'global',
+      category: 'all',
+      sentiment: 'all',
+      factor: 'all',
+      sort: 'heat',
+      limit,
+      refresh: input.refresh === true || input.refresh === 1 || input.refresh === '1',
+    });
+  }
+
   function requestCollect(input = {}) {
     assertOpen();
     const body = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
@@ -948,6 +1162,8 @@ export function createIntelService(options = {}) {
     const total = stats.hits + stats.misses;
     return {
       sources,
+      factors: factorCatalog,
+      sentimentDistribution: storage.sentimentDistribution,
       storage: {
         engine: 'SQLite',
         persistent,
@@ -1096,6 +1312,7 @@ export function createIntelService(options = {}) {
     sources,
     store,
     queryIntel,
+    getRadar,
     requestCollect,
     prewarm,
     getStatus,
@@ -1127,7 +1344,17 @@ export async function createDefaultIntelService(options = {}) {
     }
     provider = await factory(options.providerOptions ?? {});
   }
-  return createIntelService({ ...options, provider, cleaner });
+  let sentiment = options.sentiment;
+  if (!sentiment) {
+    try {
+      sentiment = await import('./sentiment.js');
+    } catch (error) {
+      if (error?.code !== 'ERR_MODULE_NOT_FOUND') {
+        throw error;
+      }
+    }
+  }
+  return createIntelService({ ...options, provider, cleaner, sentiment });
 }
 
 export { CORE_STOCKS, resolveQuery };

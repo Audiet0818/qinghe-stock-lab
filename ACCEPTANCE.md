@@ -73,3 +73,17 @@
 
 - 实网验收记录：[intel-acceptance.json](evidence/intel-acceptance.json)
 - 界面截图证据：[600519 原始/清洗对比](evidence/intel-600519-compare.png)、[关键词白酒检索](evidence/intel-keyword-baijiu.png)、[行情页关联情报](evidence/market-600519-intel.png)、[数据中心情报概览](evidence/data-center-intel.png)、[移动端场外情报](evidence/intel-mobile.png)
+
+## 阶段 2 进阶 · 特殊场外信号与金融情感分析迭代验收（2026-12-10）
+
+| 项目 | 实现及实际观测 |
+|---|---|
+| 7 源实时聚合 | 原 4 源 + 新增新浪财经 7×24 全球电报、东方财富 7×24 快讯、东方财富股吧热议（含发帖/点击/多空投票）；支持个股、关键词与全局信号雷达（`GET /api/intel/radar`） |
+| 6 大特殊场外因素 | 政要与地缘（`geopolitics`）、宏观与央行（`macro_policy`）、产业链事件（`industry_event`）、大宗与外盘（`commodity_fx`）、股吧与舆情（`social_sentiment`）、治理与监管（`governance_reg`） |
+| 可解释情感引擎 | 金融词典（标题 1.4x / 正文 1.0x）、6 字符分句内否定词反转（不跨标点误伤后续利多词）、程度副词加权、多空分歧（`mixed`）识别、实体提取与板块/标的传导链生成 |
+| SQLite 平滑迁移 | 通过 `PRAGMA table_info` 自动 `ALTER TABLE` 增量补齐 `sentiment_json`/`sentiment_score`/`sentiment_label`/`factors_json`，兼容既有库无损升级 |
+| 代码审查与修复 | 修复否定词跨分句误伤、`DataPage` 7 源元数据态误报“源站异常”以及 `StockIntelPanel` 热门因素未按命中数排序等 3 处问题，补充回归用例 |
+| 回归与实网验收 | 后端 188 项测试全过（16 suites，0 fail）；前端构建通过（973 modules）；本地与 Render 云端实网 `signal-acceptance.mjs` 全部通过；桌面 1440px / 移动 400px 零溢出、Console 0 错误 0 警告 |
+
+- 实网验收记录：[signal-acceptance.json](evidence/signal-acceptance.json)
+- 界面截图证据：[全球信号雷达](evidence/signal-radar-desktop.png)、[特朗普/黄仁勋情感传导](evidence/signal-trump-huang.png)、[600519 个股情绪面板](evidence/market-600519-sentiment.png)、[数据中心 7 源与多空分布](evidence/data-center-7sources.png)、[移动端信号雷达](evidence/signal-radar-mobile.png)

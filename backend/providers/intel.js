@@ -1,5 +1,6 @@
 /**
- * 场外情报四源采集器：东方财富新闻、巨潮公告、东方财富公告、东方财富研报。
+ * 场外情报七源采集器：东方财富新闻、巨潮公告、东方财富公告、东方财富研报，
+ * 以及新浪财经 7x24、东方财富 7x24 快讯、东方财富股吧热议。
  *
  * 所有解析函数均为纯函数并单独导出，便于用离线 fixture 单测。
  */
@@ -14,6 +15,15 @@ const EM_ANN_ENDPOINT = 'https://np-anotice-stock.eastmoney.com/api/security/ann
 const EM_ANN_DETAIL_BASE = 'https://data.eastmoney.com/notices/detail';
 const EM_REPORT_ENDPOINT = 'https://reportapi.eastmoney.com/report/list';
 const EM_REPORT_PDF_BASE = 'https://pdf.dfcfw.com/pdf/H3_';
+const SINA_FLASH_ENDPOINT = 'https://zhibo.sina.com.cn/api/zhibo/feed';
+const SINA_FLASH_REFERER = 'https://finance.sina.com.cn/7x24/';
+const EM_FLASH_ENDPOINT = 'https://np-weblist.eastmoney.com/comm/web/getFastNewsList';
+const EM_FLASH_REFERER = 'https://kuaixun.eastmoney.com/';
+const GUBA_ENDPOINT = 'https://guba.eastmoney.com/interface/GetData.aspx';
+const GUBA_REFERER = 'https://guba.eastmoney.com/';
+const GLOBAL_QUERIES = new Set(['global', '全球信号']);
+const GLOBAL_THEME = '特朗普 美联储 关税 芯片';
+const GLOBAL_SOURCE_ORDER = ['sina_flash', 'eastmoney_flash', 'eastmoney_guba', 'eastmoney_news'];
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 const DEFAULT_RETRIES = 1;
@@ -64,6 +74,30 @@ export const INTEL_SOURCES = Object.freeze([
     supportsKeyword: false,
     supportsSymbol: true,
     endpoint: EM_REPORT_ENDPOINT,
+  }),
+  Object.freeze({
+    id: 'sina_flash',
+    name: '新浪财经7×24',
+    category: 'flash',
+    supportsKeyword: true,
+    supportsSymbol: true,
+    endpoint: SINA_FLASH_ENDPOINT,
+  }),
+  Object.freeze({
+    id: 'eastmoney_flash',
+    name: '东方财富7×24快讯',
+    category: 'flash',
+    supportsKeyword: true,
+    supportsSymbol: true,
+    endpoint: EM_FLASH_ENDPOINT,
+  }),
+  Object.freeze({
+    id: 'eastmoney_guba',
+    name: '东方财富股吧热议',
+    category: 'social',
+    supportsKeyword: true,
+    supportsSymbol: true,
+    endpoint: GUBA_ENDPOINT,
   }),
 ]);
 
@@ -326,6 +360,222 @@ export function parseEastmoneyReports(payload, options = {}) {
   });
 }
 
+function normalizeStockCode(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  const afterDot = raw.includes('.') ? raw.slice(raw.lastIndexOf('.') + 1) : raw;
+  const digits = afterDot.replace(/\D+/g, '');
+  const candidate = digits.length > 6 ? digits.slice(-6) : digits;
+  return /^\d{6}$/.test(candidate) ? candidate : null;
+}
+
+function safeJson(text) {
+  if (typeof text !== 'string' || text.trim() === '') return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function splitFlashText(raw) {
+  const text = String(raw ?? '').trim();
+  const match = /^【([^】]{1,120})】\s*([\s\S]*)$/.exec(text);
+  if (match) return { title: match[1].trim(), summary: match[2].trim() };
+  return { title: text, summary: '' };
+}
+
+function normalizeStockEntries(values) {
+  if (!Array.isArray(values)) return [];
+  const seen = new Set();
+  const entries = [];
+  for (const value of values) {
+    const raw = typeof value === 'string'
+      ? value
+      : String(value?.symbol ?? value?.code ?? value?.qcode ?? '');
+    const code = normalizeStockCode(raw);
+    const name = typeof value === 'object' && value !== null
+      ? String(value.name ?? value.key ?? value.short_name ?? '').trim() || null
+      : null;
+    const key = (code ?? '') + '|' + (name ?? '');
+    if (!code && !name) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push({ code, name, raw });
+  }
+  return entries;
+}
+
+/**
+ * 解析新浪财经 7x24 电报。
+ * @param {object} payload
+ * @param {{limit?: number}} [options]
+ */
+export function parseSinaFlash(payload, options = {}) {
+  const limit = Number.isFinite(options.limit) ? Math.max(0, Math.floor(options.limit)) : Infinity;
+  const list = payload?.result?.data?.feed?.list;
+  if (!Array.isArray(list)) throw badResponse('新浪快讯接口缺少 feed.list 列表');
+  return list.slice(0, limit).map((item) => {
+    const ext = safeJson(item.ext) ?? {};
+    const parts = splitFlashText(item.rich_text);
+    const tags = Array.isArray(item.tag)
+      ? item.tag.map((tag) => String(tag?.name ?? '').trim()).filter(Boolean)
+      : [];
+    const stocks = normalizeStockEntries(ext.stocks);
+    return {
+      externalId: String(item.id ?? ''),
+      source: 'sina_flash',
+      sourceName: SOURCE_BY_ID.get('sina_flash').name,
+      category: 'flash',
+      symbol: null,
+      stockName: null,
+      rawTitle: parts.title,
+      rawSummary: parts.summary,
+      rawPublishedAt: String(item.create_time ?? ''),
+      url: ext.docurl ? String(ext.docurl) : null,
+      mediaName: '新浪财经',
+      author: null,
+      rating: null,
+      extra: {
+        stocks,
+        tags,
+        docid: ext.docid ?? null,
+        commentId: item.commentid ?? null,
+        liveId: item.id ?? null,
+      },
+    };
+  });
+}
+
+/**
+ * 解析东方财富 7x24 全球快讯。
+ * @param {object} payload
+ * @param {{limit?: number}} [options]
+ */
+export function parseEastmoneyFlash(payload, options = {}) {
+  const limit = Number.isFinite(options.limit) ? Math.max(0, Math.floor(options.limit)) : Infinity;
+  const list = payload?.data?.fastNewsList;
+  if (!Array.isArray(list)) throw badResponse('东财快讯接口缺少 data.fastNewsList 列表');
+  return list.slice(0, limit).map((item) => {
+    const parts = splitFlashText(item.title);
+    const summary = String(item.summary ?? '').trim() || parts.summary;
+    const code = String(item.code ?? '');
+    return {
+      externalId: code,
+      source: 'eastmoney_flash',
+      sourceName: SOURCE_BY_ID.get('eastmoney_flash').name,
+      category: 'flash',
+      symbol: null,
+      stockName: null,
+      rawTitle: parts.title,
+      rawSummary: summary,
+      rawPublishedAt: String(item.showTime ?? ''),
+      url: code ? `https://finance.eastmoney.com/a/${code}.html` : null,
+      mediaName: '东方财富',
+      author: null,
+      rating: null,
+      extra: {
+        stockList: normalizeStockEntries(item.stockList),
+        pinglunNum: item.pinglun_Num ?? null,
+        realSort: item.realSort ?? null,
+      },
+    };
+  });
+}
+
+/**
+ * 解析东方财富股吧热议话题。
+ * @param {object} payload
+ * @param {{limit?: number}} [options]
+ */
+export function parseEastmoneyGuba(payload, options = {}) {
+  const limit = Number.isFinite(options.limit) ? Math.max(0, Math.floor(options.limit)) : Infinity;
+  const list = payload?.re;
+  if (!Array.isArray(list)) throw badResponse('东财股吧接口缺少 re 列表');
+  return list.slice(0, limit).map((item) => {
+    const htid = item.htid;
+    const voteTitle = item.voteInfo?.title ? String(item.voteInfo.title).trim() : '';
+    const summary = [String(item.desc ?? '').trim(), voteTitle ? `投票：${voteTitle}` : '']
+      .filter(Boolean)
+      .join(' ');
+    const stocks = normalizeStockEntries([
+      ...(Array.isArray(item.stock_list) ? item.stock_list : []),
+      ...(Array.isArray(item.StockListNew) ? item.StockListNew : []),
+    ]);
+    return {
+      externalId: String(htid ?? ''),
+      source: 'eastmoney_guba',
+      sourceName: SOURCE_BY_ID.get('eastmoney_guba').name,
+      category: 'social',
+      symbol: null,
+      stockName: null,
+      rawTitle: String(item.nickname ?? ''),
+      rawSummary: summary,
+      rawPublishedAt: String(item.createTime ?? item.lastPostTime ?? item.updateTime ?? ''),
+      url: htid ? `https://guba.eastmoney.com/topic,newtopic,${htid}.html` : null,
+      mediaName: '东方财富股吧',
+      author: null,
+      rating: null,
+      extra: {
+        htid: htid ?? null,
+        postNumber: item.postNumber ?? null,
+        clickNumber: item.clickNumber ?? null,
+        voteInfo: item.voteInfo ?? null,
+        stockList: stocks,
+        introduction: item.introduction ?? null,
+      },
+    };
+  });
+}
+
+function itemText(item) {
+  return String(item?.rawTitle ?? '') + ' ' + String(item?.rawSummary ?? '') + ' ' + String(item?.title ?? '');
+}
+
+function itemStockCodes(item) {
+  const values = [
+    ...(Array.isArray(item?.extra?.stocks) ? item.extra.stocks : []),
+    ...(Array.isArray(item?.extra?.stockList) ? item.extra.stockList : []),
+  ];
+  const codes = values
+    .map((entry) => normalizeStockCode(entry?.code ?? entry?.qcode ?? entry?.symbol ?? entry))
+    .filter(Boolean);
+  return [...new Set(codes)];
+}
+
+function matchesSymbol(item, symbol, stockName, sector) {
+  const text = itemText(item);
+  const codes = itemStockCodes(item);
+  if (codes.includes(symbol)) return true;
+  if (stockName && text.includes(stockName)) return true;
+  if (sector && text.includes(sector)) return true;
+  return text.includes(symbol);
+}
+
+function keywordTokens(query) {
+  const raw = String(query ?? '').trim();
+  if (!raw) return [];
+  const tokens = raw.split(/[\s,，、;；/|]+/).map((token) => token.trim()).filter(Boolean);
+  return tokens.length > 0 ? tokens : [raw];
+}
+
+function filterNewSourceItems(items, { symbol, stockName, sector, query } = {}) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  if (symbol) {
+    return items
+      .filter((item) => matchesSymbol(item, symbol, stockName, sector))
+      .map((item) => ({ ...item, symbol, stockName: stockName ?? item.stockName ?? null }));
+  }
+  if (query) {
+    const tokens = keywordTokens(query);
+    return items.filter((item) => {
+      const text = itemText(item).toLowerCase();
+      return tokens.some((token) => text.includes(token.toLowerCase()));
+    });
+  }
+  return items;
+}
+
 function parseJson(text, label) {
   try {
     return JSON.parse(text);
@@ -530,6 +780,73 @@ export function createIntelProvider(options = {}) {
     };
   }
 
+  async function fetchSinaFlash({ limit, symbol, stockName, sector, query, signal }) {
+    const params = new URLSearchParams({
+      page: '1',
+      page_size: String(limit),
+      zhibo_id: '152',
+      tag_id: '0',
+      dire: 'f',
+      dpc: '1',
+      pagesize: String(limit),
+      type: '0',
+    });
+    const { text, statusCode } = await request(SINA_FLASH_ENDPOINT + '?' + params.toString(), {
+      headers: {
+        Referer: SINA_FLASH_REFERER,
+        Accept: 'application/json, text/plain, */*',
+      },
+      signal,
+    });
+    const items = parseSinaFlash(parseJson(text, '新浪快讯'), { limit });
+    return {
+      items: filterNewSourceItems(items, { symbol, stockName, sector, query }),
+      statusCode,
+    };
+  }
+
+  async function fetchEastmoneyFlash({ limit, symbol, stockName, sector, query, signal }) {
+    const params = new URLSearchParams({
+      client: 'web',
+      biz: 'web_724',
+      fastColumn: '102',
+      sortEnd: '',
+      pageSize: String(limit),
+      req_trace: '1',
+    });
+    const { text, statusCode } = await request(EM_FLASH_ENDPOINT + '?' + params.toString(), {
+      headers: {
+        Referer: EM_FLASH_REFERER,
+        Accept: 'application/json, text/plain, */*',
+      },
+      signal,
+    });
+    const items = parseEastmoneyFlash(parseJson(text, '东财快讯'), { limit });
+    return {
+      items: filterNewSourceItems(items, { symbol, stockName, sector, query }),
+      statusCode,
+    };
+  }
+
+  async function fetchEastmoneyGuba({ limit, symbol, stockName, sector, query, signal }) {
+    const params = new URLSearchParams({
+      path: 'newtopic/api/Topic/HomePageListRead',
+      param: 'ps=' + limit + '&p=1',
+    });
+    const { text, statusCode } = await request(GUBA_ENDPOINT + '?' + params.toString(), {
+      headers: {
+        Referer: GUBA_REFERER,
+        Accept: 'application/json, text/javascript, */*; q=0.01',
+      },
+      signal,
+    });
+    const items = parseEastmoneyGuba(parseJson(text, '东财股吧'), { limit });
+    return {
+      items: filterNewSourceItems(items, { symbol, stockName, sector, query }),
+      statusCode,
+    };
+  }
+
   async function runSource(source, task, signal) {
     const current = nowFn();
     const cooldownUntil = cooldowns.get(source.id);
@@ -597,11 +914,16 @@ export function createIntelProvider(options = {}) {
     if (query) {
       if (SYMBOL_PATTERN.test(query)) {
         if (!symbol) symbol = query;
-      } else {
+      } else if (!GLOBAL_QUERIES.has(query)) {
         keyword = query;
       }
     }
-    if (!symbol && !keyword) {
+
+    let mode = 'keyword';
+    if (symbol) mode = 'symbol';
+    else if (!query || GLOBAL_QUERIES.has(query)) mode = 'global';
+
+    if (mode === 'keyword' && !keyword) {
       throw new IntelProviderError('INTEL_QUERY_REQUIRED', '请提供股票代码或搜索关键词', { retryable: false });
     }
 
@@ -612,16 +934,24 @@ export function createIntelProvider(options = {}) {
       (typeof input.stockName === 'string' && input.stockName.trim() !== '' ? input.stockName.trim() : null) ??
       requestedStock?.name ??
       null;
+    const sector = requestedStock?.sector ?? null;
+    const filterContext = {
+      symbol,
+      stockName,
+      sector,
+      query: mode === 'keyword' ? keyword : '',
+    };
 
-    const sources = INTEL_SOURCES.filter((source) =>
-      symbol ? source.supportsSymbol : source.supportsKeyword,
-    );
+    const sources = mode === 'global'
+      ? GLOBAL_SOURCE_ORDER.map((id) => SOURCE_BY_ID.get(id)).filter(Boolean)
+      : INTEL_SOURCES.filter((source) => (symbol ? source.supportsSymbol : source.supportsKeyword));
 
     const tasks = sources.map((source) => {
       if (source.id === 'eastmoney_news') {
+        const newsKeyword = mode === 'global' ? GLOBAL_THEME : keyword || symbol;
         return runSource(
           source,
-          () => fetchNews({ keyword: keyword || symbol, symbol: symbol || null, stockName, limit, signal: input.signal }),
+          () => fetchNews({ keyword: newsKeyword, symbol: symbol || null, stockName, limit, signal: input.signal }),
           input.signal,
         );
       }
@@ -639,9 +969,30 @@ export function createIntelProvider(options = {}) {
           input.signal,
         );
       }
+      if (source.id === 'eastmoney_report') {
+        return runSource(
+          source,
+          () => fetchEastmoneyReports({ symbol, limit, signal: input.signal }),
+          input.signal,
+        );
+      }
+      if (source.id === 'sina_flash') {
+        return runSource(
+          source,
+          () => fetchSinaFlash({ ...filterContext, limit, signal: input.signal }),
+          input.signal,
+        );
+      }
+      if (source.id === 'eastmoney_flash') {
+        return runSource(
+          source,
+          () => fetchEastmoneyFlash({ ...filterContext, limit, signal: input.signal }),
+          input.signal,
+        );
+      }
       return runSource(
         source,
-        () => fetchEastmoneyReports({ symbol, limit, signal: input.signal }),
+        () => fetchEastmoneyGuba({ ...filterContext, limit, signal: input.signal }),
         input.signal,
       );
     });
@@ -671,4 +1022,8 @@ export {
   CNINFO_STOCK_LIST,
   EM_ANN_ENDPOINT,
   EM_REPORT_ENDPOINT,
+  SINA_FLASH_ENDPOINT,
+  EM_FLASH_ENDPOINT,
+  GUBA_ENDPOINT,
+  GLOBAL_THEME,
 };
