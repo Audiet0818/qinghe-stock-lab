@@ -543,6 +543,23 @@ describe('网络层：依赖注入、重试与错误', () => {
     assert.deepEqual(result.history.at(-1), { date: '2026-12-03', close: 1485 });
   });
 
+  it('fetchHistory 在 proxy/web 501 后切换 ifzq 独立主机', async () => {
+    const urls = [];
+    const provider = createTencentProvider({
+      retries: 0,
+      fetch: async (url) => {
+        urls.push(url);
+        if (!url.startsWith('https://ifzq.gtimg.cn/')) return new Response('', { status: 501 });
+        return jsonResponse(HISTORY_600519);
+      },
+    });
+    const result = await provider.fetchHistory('600519');
+    assert.equal(urls.length, 3);
+    assert.equal(urls[2], 'https://ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq');
+    assert.equal(result.provider, 'tencent');
+    assert.deepEqual(result.history.at(-1), { date: '2026-12-03', close: 1485 });
+  });
+
   it('fetchHistory 支持只有 qfqday 的深市代码', async () => {
     let requested = '';
     const provider = createTencentProvider({

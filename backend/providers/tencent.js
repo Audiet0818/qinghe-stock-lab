@@ -20,7 +20,11 @@ import { findStock, listStocks } from '../data/stocks.js';
 const QUOTE_BASE = 'https://qt.gtimg.cn';
 const HISTORY_BASE = 'https://proxy.finance.qq.com';
 const HISTORY_APP = '/ifzqgtimg/appstock/app/fqkline/get';
-const HISTORY_URLS = [`${HISTORY_BASE}${HISTORY_APP}`, 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get'];
+const HISTORY_URLS = [
+  `${HISTORY_BASE}${HISTORY_APP}`,
+  'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get',
+  'https://ifzq.gtimg.cn/appstock/app/fqkline/get',
+];
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_RETRIES = 1;

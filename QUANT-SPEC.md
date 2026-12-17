@@ -3,7 +3,7 @@
 ## 目标与边界
 - 在现有真实/演示双模式、7源场外情报与SQLite持久化之上增加独立量化模块，不改旧 `/api/stocks` 与 `/api/intel` 响应形状。
 - live量化只使用真实上游；demo继续使用既有确定性样本和原PriceChart，不伪装真实K线。
-- 主行情：腾讯 proxy.finance.qq.com 前复权日线为首选，腾讯 web.ifzq 同源日线与东方财富前复权 kline 依次回退；分时使用腾讯 proxy；上证指数对比固定 sh000001 / 东财 1.000001；资金流向使用东方财富 push2his。每次完整历史只取一个实际来源，不跨源拼接。
+- 主行情：腾讯 proxy.finance.qq.com 前复权日线为首选，腾讯 web.ifzq 同源日线、腾讯 ifzq.gtimg.cn 独立主机与东方财富前复权 kline 依次回退；分时使用腾讯 proxy；上证指数对比固定 sh000001 / 东财 1.000001；资金流向使用东方财富 push2his。每次完整历史只取一个实际来源，不跨源拼接。
 - 前端新增 lightweight-charts@5.4.0；保持浅色Material、小圆角、无防御性文案。
 
 ## 已实测真实接口（2026-12-17 09:05 +08）

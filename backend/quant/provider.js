@@ -8,7 +8,9 @@
  *        行 [date, open, close, high, low, volume(手)]；尾部分红对象等非 OHLC 元素忽略，仅取 row[0..5]。
  *        股票必须使用非空 qfqday（前复权）；day 回退仅限上证指数 sh000001，绝不给股票贴假 qfq。
  *        指数真实响应键为 day（无 qfqday），名称固定上证指数。
- *     3) 东方财富 https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.600519&ut=...&klt=101&fqt=1&beg=...&end=...&lmt=320&...
+ *     3) 腾讯 ifzq 独立主机 https://ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq
+ *        与 1)/2) 同为 fqkline/qfq，JSON 字段与行格式相同（股票 qfqday、指数 day，同一 parseDailyPayload）。
+ *     4) 东方财富 https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.600519&ut=...&klt=101&fqt=1&beg=...&end=...&lmt=320&...
  *        行 date,open,close,high,low,volume(手),amount,...；fqt=1 为真实前复权，指数 secid=1.000001。
  *   分时  https://proxy.finance.qq.com/ifzqgtimg/appstock/app/minute/query?code=sh600519
  *         行 "HHmm price cumulativeVolume(手) cumulativeAmount(元)"；昨收取 qt[code][4]。
@@ -24,6 +26,7 @@ import { listStocks } from '../data/stocks.js';
 
 const HISTORY_URL = 'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get';
 const HISTORY_WEB_URL = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get';
+const HISTORY_IFZQ_URL = 'https://ifzq.gtimg.cn/appstock/app/fqkline/get';
 const MINUTE_URL = 'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/minute/query';
 const FUND_FLOW_URL = 'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get';
 const EASTMONEY_KLINE_URL = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
@@ -138,8 +141,13 @@ export function buildDailyWebUrl(code) {
   return `${HISTORY_WEB_URL}?param=${code},day,,,${DAILY_BARS},qfq`;
 }
 
+/** 日线/指数第二备用 URL（腾讯 ifzq 独立主机，实测 200 的 fqkline/qfq，行格式同 web/proxy）。 */
+export function buildDailyIfzqUrl(code) {
+  return `${HISTORY_IFZQ_URL}?param=${code},day,,,${DAILY_BARS},qfq`;
+}
+
 /**
- * 日线/指数第二备用 URL（东方财富 push2his kline）。
+ * 日线/指数第三备用 URL（东方财富 push2his kline）。
  * secid 形如 1.600519（沪）/ 0.000001（深）/ 1.000001（上证指数）。
  * fqt=1 才是真实前复权；beg/end 保证 lmt=320 在近期窗口生效（否则 rc=102 或整段历史）。
  */
@@ -660,12 +668,13 @@ export function createQuantProvider(options = {}) {
   }
   const { attempt, requestJson } = createRequestRunner({ fetchImpl, timeoutMs, retries });
 
-  /** 日线/指数统一回退顺序：腾讯 proxy → 腾讯 web → 东财（fqt=1）；股票与指数共用。 */
+  /** 日线/指数统一回退顺序：腾讯 proxy → 腾讯 web → 腾讯 ifzq → 东财（fqt=1）；股票与指数共用。 */
   function buildDailySources(code, emSecid) {
     const parseTencent = (payload) => parseDailyPayload(payload, code);
     return [
       { provider: 'tencent', url: buildDailyUrl(code), headers: TENCENT_HEADERS, parse: parseTencent },
       { provider: 'tencent', url: buildDailyWebUrl(code), headers: TENCENT_HEADERS, parse: parseTencent },
+      { provider: 'tencent', url: buildDailyIfzqUrl(code), headers: TENCENT_HEADERS, parse: parseTencent },
       { provider: 'eastmoney', url: buildEastmoneyDailyUrl(emSecid), headers: EASTMONEY_HEADERS, parse: parseEastmoneyDailyPayload },
     ];
   }
