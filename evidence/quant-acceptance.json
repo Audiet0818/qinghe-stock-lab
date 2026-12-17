@@ -1,0 +1,128 @@
+{
+  "passed": true,
+  "baseUrl": "http://127.0.0.1:8787",
+  "startedAt": "2026-12-17T02:06:06.613Z",
+  "finishedAt": "2026-12-17T02:06:07.068Z",
+  "checks": {
+    "ranges": {
+      "1W": {
+        "candles": 5,
+        "benchmarkPoints": 5,
+        "signals": 0,
+        "fundFlowStatus": "unavailable",
+        "fundFlowPoints": 0,
+        "lastCandle": {
+          "date": "2026-12-17",
+          "open": 1508,
+          "high": 1524.1,
+          "low": 1508,
+          "close": 1519.27,
+          "volume": 6260
+        },
+        "lastIndicators": {
+          "ma5": 1528.018,
+          "ma20": 1497.539,
+          "ma60": 1397.279333,
+          "rsi14": 60.029294,
+          "dif": 28.646038,
+          "dea": 31.181971
+        }
+      },
+      "1M": {
+        "candles": 22,
+        "benchmarkPoints": 22,
+        "signals": 0,
+        "fundFlowStatus": "unavailable",
+        "fundFlowPoints": 0,
+        "lastCandle": {
+          "date": "2026-12-17",
+          "open": 1508,
+          "high": 1524.1,
+          "low": 1508,
+          "close": 1519.27,
+          "volume": 6260
+        },
+        "lastIndicators": {
+          "ma5": 1528.018,
+          "ma20": 1497.539,
+          "ma60": 1397.279333,
+          "rsi14": 60.029294,
+          "dif": 28.646038,
+          "dea": 31.181971
+        }
+      },
+      "3M": {
+        "candles": 66,
+        "benchmarkPoints": 66,
+        "signals": 2,
+        "fundFlowStatus": "unavailable",
+        "fundFlowPoints": 0,
+        "lastCandle": {
+          "date": "2026-12-17",
+          "open": 1508,
+          "high": 1524.1,
+          "low": 1508,
+          "close": 1519.27,
+          "volume": 6260
+        },
+        "lastIndicators": {
+          "ma5": 1528.018,
+          "ma20": 1497.539,
+          "ma60": 1397.279333,
+          "rsi14": 60.029294,
+          "dif": 28.646038,
+          "dea": 31.181971
+        }
+      },
+      "1Y": {
+        "candles": 252,
+        "benchmarkPoints": 252,
+        "signals": 14,
+        "fundFlowStatus": "unavailable",
+        "fundFlowPoints": 0,
+        "lastCandle": {
+          "date": "2026-12-17",
+          "open": 1508,
+          "high": 1524.1,
+          "low": 1508,
+          "close": 1519.27,
+          "volume": 6260
+        },
+        "lastIndicators": {
+          "ma5": 1528.018,
+          "ma20": 1497.539,
+          "ma60": 1397.279333,
+          "rsi14": 60.029294,
+          "dif": 28.646038,
+          "dea": 31.181971
+        }
+      }
+    },
+    "independentIndicatorPoints": 252,
+    "upstreamDailyRows": 320,
+    "intraday": {
+      "date": "2026-12-17",
+      "points": 38,
+      "first": {
+        "time": "09:30",
+        "price": 1508,
+        "cumulativeVolume": 212,
+        "cumulativeAmount": 31969600,
+        "volume": 212,
+        "amount": 31969600,
+        "averagePrice": 1508
+      },
+      "last": {
+        "time": "10:07",
+        "price": 1519.27,
+        "cumulativeVolume": 6260,
+        "cumulativeAmount": 950142899,
+        "volume": 3,
+        "amount": 484610.3099999428,
+        "averagePrice": 1517.8001581469648
+      }
+    },
+    "invalidSymbolStatus": 400,
+    "invalidRangeStatus": 400
+  }
+}

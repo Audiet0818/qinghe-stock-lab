@@ -87,3 +87,24 @@
 
 - 实网验收记录：[signal-acceptance.json](evidence/signal-acceptance.json)
 - 界面截图证据：[全球信号雷达](evidence/signal-radar-desktop.png)、[特朗普/黄仁勋情感传导](evidence/signal-trump-huang.png)、[600519 个股情绪面板](evidence/market-600519-sentiment.png)、[数据中心 7 源与多空分布](evidence/data-center-7sources.png)、[移动端信号雷达](evidence/signal-radar-mobile.png)
+
+## 阶段 3 · 真实 A 股量化交互看板验收（2026-12-17）
+
+| 项目 | 实现及实际观测 |
+|---|---|
+| 真实行情 | 腾讯同源代理提供 8 支 A 股完整 320 根前复权 OHLCV 与最新交易日分时；成交量单位手、成交额单位元；上证指数 sh000001 独立对比 |
+| 指标与信号 | MA5/20/60、量 MA5/20、MACD(12,26,9)、Wilder RSI14、BOLL(20,2σ)；先以完整历史预热再截取显示窗口；识别异常量、涨停与跌停 |
+| 交互看板 | Lightweight Charts 5.4.0；日K + 独立成交量 + MACD/RSI 副窗格，分时价格/累计均价/量柱，个股/指数归一化对比；十字光标、缩放、指标开关与文本数据表 |
+| 缓存与降级 | 日线/指数/资金 30 秒、分时 15 秒内存 TTL，5 秒失败负缓存与单飞合并；指数和资金分别降级，不阻断主K线 |
+| 旧功能回归 | 原报价、历史、真实/演示隔离、自选、7 源情报、情感分析和数据中心接口保持独立；demo 不请求量化接口 |
+| 自动回归 | 根智能体独立执行 `npm test`：275 tests / 23 suites / 275 pass / 0 fail；记录见 [quant-full-tests.txt](evidence/quant-full-tests.txt) |
+| 浏览器验收 | 23 张真实/边界截图；根智能体在最终重启服务上复核 1Y=252、RSI+BOLL、真实分时 09:30/均价、上证对比与相对收益，桌面无横向溢出，Console 0 错误 0 警告 |
+
+- 真实采集器复测：[quant-provider-smoke.json](evidence/quant-provider-smoke.json)，600519 日K 320 根、上证指数 320 根；分时累计量额和累计均价复算一致。
+- 真实 Service 复测：[quant-service-smoke.json](evidence/quant-service-smoke.json)，1Y 返回 252 根、252 个指数对比点；完整指标与 14 条区间信号。
+- 独立 HTTP 数值验收：[quant-acceptance.json](evidence/quant-acceptance.json)，1W/1M/3M/1Y 分别 5/22/66/252 根；独立实现逐项复算 MA、量 MA、MACD、RSI、BOLL，并核对历史 OHLCV、跨周期一致性、分时累计/增量和非法参数 400。
+- 上游原始证据：[quant-source-sample.json](evidence/quant-source-sample.json)，保留腾讯日K、分时、指数与东方财富资金字段样本。资金流上游测试中出现过连接关闭，响应按契约独立显示空态；此前同一服务实测 120 条资金点成功。
+- 独立审查修复：处理三源同时失败后的负缓存拒绝，避免未处理 Promise；服务端主动 AbortError 在客户端仍连接时返回 499；股票空 qfqday 不再冒充前复权；缺失来源时间不伪造 15:00；可见窗口无资金点时显示空态。对应回归均已通过。
+- 浏览器证据：[逐项走查与截图索引](evidence/quant-ui/README.md)、[结构化断言](evidence/quant-ui/browser-acceptance.json)、[根智能体最终复核](evidence/quant-root-browser.json)。移动 390px 无页面横向溢出；demo 不请求 `/api/quant`。
+- 独立审查复核：阻断/P1/P2 遗留均为 0；负缓存、AbortError、qfqday、资金空窗口和 asOf 修复均已定向复测。
+- 协作分工：quant-data、quant-core、quant-frontend 使用 opencode-go / deepseek-v4.1-flash / max；live-provider 只读独立审查；lead 负责契约、集成、数值复核、浏览器与云端最终验收。

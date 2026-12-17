@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "testedAt": "2026-12-17T02:07:54Z",
+  "baseUrl": "http://127.0.0.1:8787/",
+  "viewport": {
+    "width": 1440,
+    "height": 1000,
+    "clientWidth": 1430,
+    "scrollWidth": 1430
+  },
+  "checks": {
+    "defaultRange": "1M / 22 trading days",
+    "annualRange": "1Y / 252 trading days",
+    "rsi14": true,
+    "bollPressed": true,
+    "intradayClock": "09:30",
+    "intradayAveragePrice": true,
+    "benchmark": "上证指数",
+    "relativeReturn": true,
+    "horizontalOverflow": false,
+    "consoleErrors": 0,
+    "consoleWarnings": 0
+  },
+  "notes": "Lead independently operated the final restarted local service with router_browser after agent handoff."
+}

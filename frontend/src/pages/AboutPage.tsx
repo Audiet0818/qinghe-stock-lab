@@ -119,7 +119,13 @@ function featuresOf(mode: Mode) {
           body: '演示模式内置跨 A 股、美股、港股的样本，独立于真实采集链路，用于界面预览与联调；切换模式即清理上一次的数据。',
           tag: '600519 · AAPL · 00700',
         },
-    {
+    mode === 'live' ? {
+      no: '02',
+      icon: AutoGraphRounded,
+      title: '量化看板',
+      body: '真实前复权日K、成交量与分时均价同屏呈现；MA、MACD、RSI、BOLL 经完整320根历史预热后计算，支持十字光标与缩放。',
+      tag: 'Lightweight Charts · MA / MACD / RSI / BOLL',
+    } : {
       no: '02',
       icon: AutoGraphRounded,
       title: '原生走势',
@@ -140,7 +146,7 @@ function stepsOf(mode: Mode) {
   if (mode === 'live') return [
     { no: '1', title: '采集与清洗', body: '后端从腾讯财经批量采集报价与日线，解码中文、换算单位，并校验日期、去除重复与无效行。', code: 'Tencent → GB18030 → normalized rows' },
     { no: '2', title: '存储与调度', body: 'SQLite 保存报价、历史与任务。报价缓存 60 秒，日线缓存 6 小时；每 5 分钟采集，手动任务可刷新全部标的。', code: 'SQLite · TTL · collection jobs' },
-    { no: '3', title: '查询与展示', body: 'Express API 返回真实市场时间与缓存状态；页面按真实交易日绘图，自选按模式保存，数据中心展示任务生命周期。', code: 'GET /api/stocks?mode=live → Material UI' },
+    { no: '3', title: '量化与展示', body: '量化接口组合真实OHLCV、技术指标、上证指数对比和资金流；Lightweight Charts 负责K线、十字光标与缩放，原有情报和数据中心保持独立。', code: 'GET /api/quant/:symbol → Lightweight Charts' },
   ];
   return [
     { no: '1', title: '拉取标的目录', body: '页面挂载或切换模式时请求 /api/stocks?mode=，建立搜索、列表与市场温度的共用数据。', code: 'GET /api/stocks?mode=' + mode },
@@ -153,12 +159,14 @@ const ENDPOINTS = [
   { method: 'GET', path: '/api/health?mode=', note: '服务状态、数据来源与行情时间' },
   { method: 'GET', path: '/api/stocks?mode=&query=', note: '标的目录，支持代码与名称筛选' },
   { method: 'GET', path: '/api/stocks/:symbol?range=1W|1M|3M|1Y&mode=', note: '单支详情与区间收盘序列' },
+  { method: 'GET', path: '/api/quant/:symbol?range=1W|1M|3M|1Y', note: '真实OHLCV、技术指标、指数对比与资金流' },
+  { method: 'GET', path: '/api/quant/:symbol/intraday', note: '分时价格、均价与增量成交量/额' },
   { method: 'GET', path: '/api/data/status', note: '采集状态、缓存命中与本地存储统计' },
   { method: 'GET', path: '/api/data/jobs?limit=20', note: '最近的采集任务记录' },
   { method: 'POST', path: '/api/data/refresh', note: '手动采集，返回 202 与任务对象' },
 ];
 
-const STACK = ['React 19', 'Vite 7', 'MUI 7', 'TypeScript', 'Express ESM', '腾讯行情', 'SQLite', 'TTL 缓存', '定时采集', '原生 SVG', 'localStorage'];
+const STACK = ['React 19', 'Vite 7', 'MUI 7', 'TypeScript', 'Lightweight Charts', 'Express ESM', '腾讯行情', 'MA / MACD / RSI / BOLL', 'SQLite', 'TTL 缓存', '定时采集', 'localStorage'];
 
 function SectionTitle({ overline, title, description }: { overline: string; title: string; description: string }) {
   return (

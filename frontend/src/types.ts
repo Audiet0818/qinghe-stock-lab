@@ -453,3 +453,133 @@ export const CLEANING_RULE_LABEL: Record<string, string> = {
   trim_company_prefix: '清理公司名前缀',
   normalize_time: '统一时间格式',
 };
+
+/** ---------------- 量化看板（真实接口 /api/quant） ---------------- */
+
+export interface QuantCandle {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+/** 指标与 candles 等长：窗口前预热使可见区间通常有值；不足周期或上游缺失时为 null。 */
+export interface QuantMacd {
+  dif: Numeric[];
+  dea: Numeric[];
+  histogram: Numeric[];
+}
+
+export interface QuantBoll {
+  middle: Numeric[];
+  upper: Numeric[];
+  lower: Numeric[];
+}
+
+export interface QuantIndicators {
+  ma5: Numeric[];
+  ma20: Numeric[];
+  ma60: Numeric[];
+  volumeMa5: Numeric[];
+  volumeMa20: Numeric[];
+  macd: QuantMacd;
+  rsi14: Numeric[];
+  boll: QuantBoll;
+}
+
+export interface QuantSignal {
+  date: string;
+  type: string;
+  direction: string;
+  value: Numeric;
+  label: string;
+}
+
+export interface QuantBenchmarkPoint {
+  date: string;
+  /** 可见窗口首个共同交易日 = 0 的累计收益（%）。 */
+  stock: Numeric;
+  index: Numeric;
+  relative: Numeric;
+}
+
+export interface QuantBenchmark {
+  symbol: string;
+  name: string;
+  points: QuantBenchmarkPoint[];
+}
+
+export interface QuantFundFlowPoint {
+  date: string;
+  /** 主力净流入，单位元；上游缺失为 null，展示层必须保留占位符而非补 0。 */
+  mainNet: Numeric;
+  smallNet: Numeric;
+  mediumNet: Numeric;
+  largeNet: Numeric;
+  superLargeNet: Numeric;
+}
+
+export interface QuantFundFlow {
+  provider: string;
+  status: 'ok' | 'unavailable' | string;
+  points: QuantFundFlowPoint[];
+}
+
+export interface QuantMetadata {
+  dailyProvider?: string;
+  benchmarkProvider?: string;
+  volumeUnit?: string;
+  priceUnit?: string;
+  warmupBars?: number;
+  cache?: Record<string, unknown>;
+}
+
+/** provider 返回的量化身份信息：只有代码、名称、交易所、板块与币种，不含行情报价字段。 */
+export type QuantStock = Pick<StockSummary, 'symbol' | 'name' | 'exchange' | 'sector' | 'currency'>;
+
+export interface QuantResponse {
+  symbol: string;
+  stock: QuantStock;
+  range: RangeKey;
+  adjustment: string;
+  asOf: string | null;
+  fetchedAt: string | null;
+  candles: QuantCandle[];
+  indicators: QuantIndicators;
+  signals: QuantSignal[];
+  benchmark: QuantBenchmark;
+  fundFlow: QuantFundFlow;
+  metadata?: QuantMetadata | null;
+}
+
+export interface QuantIntradayPoint {
+  /** 业务时间 HH:mm（东八区交易所时钟），不走本地时区换算。 */
+  time: string;
+  price: Numeric;
+  cumulativeVolume: Numeric;
+  cumulativeAmount: Numeric;
+  volume: Numeric;
+  amount: Numeric;
+  averagePrice: Numeric;
+}
+
+export interface QuantIntradayMetadata {
+  provider?: string;
+  volumeUnit?: string;
+  amountUnit?: string;
+  cache?: Record<string, unknown>;
+}
+
+export interface QuantIntradayResponse {
+  symbol: string;
+  stock: QuantStock;
+  /** 后端返回 YYYY-MM-DD 业务日；展示时按字符串处理，不经过 Date 时区换算（兼容旧 YYYYMMDD 输入）。 */
+  date: string;
+  previousClose: Numeric;
+  points: QuantIntradayPoint[];
+  asOf: string | null;
+  fetchedAt: string | null;
+  metadata?: QuantIntradayMetadata | null;
+}

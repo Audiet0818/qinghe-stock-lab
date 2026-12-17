@@ -45,6 +45,8 @@ interface StockHeroProps {
   onToggleWatch: () => void;
   mode: Mode;
   cache?: CacheState;
+  /** 真实模式由量化看板统一管理区间和走势图，此时隐藏旧的价格走势区。 */
+  showPriceChart?: boolean;
 }
 
 const EXCHANGE_LABEL: Record<string, string> = {
@@ -104,7 +106,7 @@ function Metric({ label, value, accent }: { label: string; value: string; accent
   );
 }
 
-function HeroSkeleton() {
+function HeroSkeleton({ showPriceChart }: { showPriceChart: boolean }) {
   return (
     <Paper sx={{ p: { xs: 2, sm: 3 }, borderRadius: '12px', border: '1px solid', borderColor: qh.line }}>
       <Stack direction="row" spacing={1.5} alignItems="center">
@@ -115,7 +117,7 @@ function HeroSkeleton() {
         </Box>
       </Stack>
       <Skeleton width={260} height={60} sx={{ mt: 2.4, borderRadius: '8px' }} />
-      <Skeleton variant="rounded" height={288} sx={{ mt: 2, borderRadius: '12px' }} />
+      {showPriceChart && <Skeleton variant="rounded" height={288} sx={{ mt: 2, borderRadius: '12px' }} />}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, 1fr)', sm: 'repeat(6, 1fr)' }, gap: 1, mt: 2 }}>
         {Array.from({ length: 6 }).map((_, index) => (
           <Skeleton key={index} variant="rounded" height={58} sx={{ borderRadius: '8px' }} />
@@ -125,8 +127,8 @@ function HeroSkeleton() {
   );
 }
 
-export function StockHero({ data, loading, error, onRetry, range, onRangeChange, watched, onToggleWatch, mode, cache }: StockHeroProps) {
-  if (!data && loading) return <HeroSkeleton />;
+export function StockHero({ data, loading, error, onRetry, range, onRangeChange, watched, onToggleWatch, mode, cache, showPriceChart = true }: StockHeroProps) {
+  if (!data && loading) return <HeroSkeleton showPriceChart={showPriceChart} />;
 
   if (!data && error) {
     return (
@@ -313,7 +315,9 @@ export function StockHero({ data, loading, error, onRetry, range, onRangeChange,
 
       <Divider sx={{ borderColor: qh.line }} />
 
-      <Box sx={{ px: { xs: 2, sm: 3, md: 3.6 }, pt: { xs: 2, md: 2.4 }, pb: { xs: 2, md: 2.8 } }}>
+      <Box sx={{ px: { xs: 2, sm: 3, md: 3.6 }, pt: { xs: showPriceChart ? 2 : 1.4, md: showPriceChart ? 2.4 : 1.6 }, pb: { xs: 2, md: 2.8 } }}>
+        {showPriceChart && (
+          <>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2} justifyContent="space-between" alignItems={{ sm: 'center' }}>
           <Box>
             <Typography variant="h6" sx={{ color: qh.ink }}>
@@ -384,13 +388,15 @@ export function StockHero({ data, loading, error, onRetry, range, onRangeChange,
             悬停查看每日收盘 · 方向键逐日浏览
           </Typography>
         </Stack>
+          </>
+        )}
 
         <Box
           sx={{
             display: 'grid',
             gridTemplateColumns: { xs: 'repeat(3, minmax(0,1fr))', sm: 'repeat(6, minmax(0,1fr))' },
             gap: 1,
-            mt: { xs: 2, md: 2.4 },
+            mt: showPriceChart ? { xs: 2, md: 2.4 } : 0,
           }}
         >
           <Metric label="开盘" value={money(stock.open)} />

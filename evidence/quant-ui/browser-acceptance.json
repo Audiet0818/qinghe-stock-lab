@@ -1,0 +1,232 @@
+{
+  "task": "task-19",
+  "kind": "quant-ui-browser-acceptance",
+  "recordedAt": "2026-12-17T02:06:22.028Z",
+  "timezone": "Asia/Shanghai",
+  "passed": true,
+  "blockers": [],
+  "baseUrl": "http://127.0.0.1:8787/#/market/600519",
+  "environment": {
+    "browser": "Playwright Chromium via router_browser (dedicated tab)",
+    "mode": "live unless demo check noted",
+    "desktop": {
+      "width": 950,
+      "height": 1074,
+      "docClientWidth": 940,
+      "docScrollWidth": 940
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "docClientWidth": 380,
+      "docScrollWidth": 380
+    }
+  },
+  "build": {
+    "command": "npm --prefix frontend run build (tsc --noEmit && vite build)",
+    "tscNoEmit": "passed",
+    "vite": "7.3.8",
+    "modules": 986,
+    "entry": "frontend/dist/assets/index-Bn4cYP93.js",
+    "entryBytes": 182976,
+    "css": "frontend/dist/assets/index-Dt3ruM8a.css",
+    "cssBytes": 1613,
+    "finalBundleReloaded": true
+  },
+  "regression": {
+    "command": "npm test",
+    "tests": 275,
+    "suites": 23,
+    "pass": 275,
+    "fail": 0,
+    "record": "evidence/quant-full-tests.txt"
+  },
+  "console": {
+    "afterFinalReloadDefault": {
+      "total": 0,
+      "errors": 0,
+      "warnings": 0
+    },
+    "finalCaptureScriptsPageErrors": 0,
+    "expectedDuringMock": "1 x Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://127.0.0.1:8787/api/quant/300750?range=1W:1 (injected failure, cleared by reload)",
+    "note": "No application exceptions were observed; the only error log was the intentionally injected 502 mock."
+  },
+  "checks": [
+    {
+      "id": "daily-default-and-tooltip",
+      "passed": true,
+      "evidence": [
+        "daily-600519-1m-final.png",
+        "daily-600519-tooltip.png"
+      ],
+      "observed": [
+        "600519 live 1M default: 22 trading days 2026-11-18..2026-12-17; close 1,442.66 -> 1,518.14 (+5.23%), high 1,558.73, low 1,420.00; MA5 1527.79, MA20 1497.48, MA60 1397.26, RSI14 59.80, DIF 28.556, DEA 31.164, histogram -5.216, BOLL upper/mid/lower 1555.44/1497.48/1439.53.",
+        "Hover on 2026-12-04 showed open 1489.88, high 1518.51, low 1472.80, close 1513.00, +1.89%, volume 5.75万手, MA5 1485.27, MA20 1458.68, MA60 1362.14, DIF 29.663, DEA 30.221, MACD histogram -1.116; tooltip hides when pointer leaves."
+      ]
+    },
+    {
+      "id": "daily-indicator-controls",
+      "passed": true,
+      "evidence": [
+        "daily-600519-boll.png",
+        "daily-600519-rsi-final.png",
+        "daily-600519-no-subindicator.png"
+      ],
+      "observed": [
+        "BOLL toggle via mouse: aria-pressed true, aria-label gained BOLL布林带, legend showed upper 1555.89 / mid 1497.66 / lower 1439.43; toggle off restored.",
+        "MA5 toggle via mouse removes/adds MA5 from legend and aria-label; MA5/MA20/MA60 all remain independently toggleable.",
+        "Keyboard: focus BOLL button then Space turned it on and Enter turned it off, confirmed by aria-pressed and aria-label.",
+        "RSI14 tab: chart height 486, 15 canvases, price-axis 70.0/30.0 labels visible with white text and red/green backgrounds.",
+        "No sub-indicator: chart height 360, 11 canvases, DIF/DEA/MACD/RSI absent from legend; aria-label ends 副指标无."
+      ]
+    },
+    {
+      "id": "range-switching",
+      "passed": true,
+      "evidence": [
+        "daily-600519-1m-final.png"
+      ],
+      "observed": [
+        "1W=5 days (2026-12-11..12-17), 1M=22 days (2026-11-18..12-17), 3M=66 days (2026-09-09..12-17), 1Y=252 days (2025-12-04..12-17).",
+        "Request sequence for 600519: ?range=1M, ?range=1W, ?range=3M, ?range=1Y, ?range=1M: 1W is requested directly and never mapped to 1M.",
+        "1W change -1.26%, 3M signals 2 (2026-11-02 1.86x; 2026-10-15 2.03x), 1Y 14 signals with latest 6 shown, 1M/1W empty-signal copy rendered.",
+        "Fund-flow real response was status unavailable during the walkthrough: showed 资金流向数据暂不可用 without blocking K-line/indicators; MA/RSI values finite for every tested range."
+      ]
+    },
+    {
+      "id": "zoom-pan",
+      "passed": true,
+      "evidence": [
+        "daily-600519-wheel-zoom.png",
+        "daily-600519-drag-pan.png"
+      ],
+      "observed": [
+        "Real wheel event over the chart zoomed in: axis labels changed from 11-18, 11-24, 12-07, 12-11, 12-17 to 11-18, 11-23, 11-26, 12-02, 12-04, 12-09, 12-14.",
+        "Real mouse drag panned the time scale; tooltip cleared after the pointer left; page scrollWidth stayed 940 = clientWidth 940."
+      ]
+    },
+    {
+      "id": "intraday",
+      "passed": true,
+      "evidence": [
+        "intraday-600519-final.png",
+        "intraday-600519-tooltip.png"
+      ],
+      "observed": [
+        "/api/quant/600519/intraday is requested only after opening the 分时 tab.",
+        "Final capture: 35 points 09:30..10:04; latest 1,516.35, average 1,517.77, previous close 1,514.02 (+0.15%), high 1,524.00, low 1,508.00, latest minute volume 34 lots, amount 518.48万元.",
+        "Axis begins at 09:30 and uses real HH:mm ticks (09:35/09:40/09:45/09:50/09:55); price, average, previous-close reference line and independent volume pane visible; range control hidden in intraday view.",
+        "Hover at 09:45 showed 1,518.10, average 1,515.47, +0.27% vs prior close, volume 137 lots, amount 2,078.45万元.",
+        "Table columns: 时间/价格/均价/成交量(手)/成交额(元)/较昨收; footer states trading date and units."
+      ]
+    },
+    {
+      "id": "benchmark-compare",
+      "passed": true,
+      "evidence": [
+        "compare-600519-final.png",
+        "compare-600519-tooltip.png"
+      ],
+      "observed": [
+        "Comparison tab shows a role=img chart with stock, 上证指数 and relative-return lines normalized to 0% at the first common trading day; latest numeric cards and a 10-row recent common-day table.",
+        "Final 600519 1M: 22 common days; stock +5.23%, index +1.01%, relative +4.22%; tooltip at 2026-12-04 showed +4.88% / +0.86% / +4.02%.",
+        "Comparison points used directly from benchmark.points (no client-side recomputation)."
+      ]
+    },
+    {
+      "id": "stock-switch",
+      "passed": true,
+      "evidence": [
+        "stock-switch-300750-compare.png",
+        "stock-switch-300750-daily.png"
+      ],
+      "observed": [
+        "Selected 宁德时代 300750 from the search suggestion (a div[role=button]); route became #/market/300750 and the view stayed on 对比.",
+        "Only /api/quant/300750?range=1M was requested; 22 days: stock -14.35%, index +1.11%, relative -15.46%.",
+        "Switching to 日K showed 宁德时代日K线图: close 241.01 -> 206.42 (-14.35%), high 242.66, low 197.66, MA5 206.41, MA20 211.01, MA60 245.21, RSI14 37.30, DIF -9.925, DEA -11.563, histogram 3.275, BOLL 228.42/211.01/193.60."
+      ]
+    },
+    {
+      "id": "responsive-390",
+      "passed": true,
+      "evidence": [
+        "mobile-390-daily.png",
+        "mobile-390-cards-signals.png",
+        "mobile-390-compare.png",
+        "mobile-390-intraday.png"
+      ],
+      "observed": [
+        "390x844: innerWidth 390, document clientWidth 380 = scrollWidth 380, body scrollWidth 380; board x=16 width=348. No page horizontal overflow.",
+        "All overflowing nodes found were table descendants of an internal scroll container (scrollWidth 760, clientWidth 317, overflowX auto).",
+        "Daily chart host 318x486. Metric cards use 2 columns on xs (first four 155px wide) and the 5th (main net inflow) spans 318px.",
+        "Compare stat group 318px wide with no overflow; mobile intraday loaded 31 points 09:30..10:00 for 300750 with latest 206.49, average 207.45, previous close 206.16 (+0.16%)."
+      ]
+    },
+    {
+      "id": "demo-isolation",
+      "passed": true,
+      "evidence": [
+        "mobile-390-demo.png"
+      ],
+      "observed": [
+        "Clicking 演示样本 switched to demo; #quant-board disappeared and 量化看板 text was absent. Old price chart returned with label 收盘价走势, 11月3日 至 12月2日, 22 trading days, -8.44%.",
+        "Resource timing list contained only /api/stocks?mode=demo, /api/stocks/300750?range=1M&mode=demo, /api/stocks?query=300750&mode=demo, /api/health?mode=demo: zero /api/quant requests.",
+        "Switching back to 真实行情 restored the QuantBoard and its controls at desktop width 950x1074."
+      ]
+    }
+  ],
+  "mockChecks": [
+    {
+      "id": "fundflow-null-and-signals",
+      "passed": true,
+      "evidence": [
+        "mock-fundflow-signals.png"
+      ],
+      "observed": [
+        "asOf=null => subtitle ends 数据截至 —.",
+        "fundFlow status ok with null mainNet/smallNet/mediumNet values: unavailable is not shown; table has 6 rows including header and null cells render as — (never 0); latest row [2026-12-17, —, 0, —, −345.68万, −234.57万].",
+        "7 signals => 最近 6 / 共 7 条; limit_up (+10.01%), limit_down (-9.98%) and volume_spike (量比 3.20×) render distinctly.",
+        "Main net inflow card shows — for null latest value; document width 940=940; pageerror 0."
+      ]
+    },
+    {
+      "id": "insufficient-samples",
+      "passed": true,
+      "evidence": [
+        "mock-insufficient-daily.png",
+        "mock-insufficient-compare.png"
+      ],
+      "observed": [
+        "Last-day MA5/MA20/MA60/RSI14/MACD fields null and benchmark.points=[]: four cards show 该周期尚无足够样本, summary uses — placeholders without crashing.",
+        "Compare tab shows empty state 该周期尚无足够样本 (no role=img); total insufficient-sample occurrences = 5 (compare block + 4 cards).",
+        "asOf=null showed 数据截至 —; fundFlow unavailable empty state intact; pageerror 0."
+      ]
+    },
+    {
+      "id": "error-and-retry",
+      "passed": true,
+      "evidence": [
+        "mock-error-1w.png"
+      ],
+      "observed": [
+        "Injected 502 with 700ms delay on 1W: while loading aria-busy=true, role=status aria-label 量化数据加载中, no chart, no alert, 1W pressed.",
+        "After failure role=alert text: 上游行情暂时不可用，请稍后重试。 / 重新读取; busy=false; stayed on daily tab.",
+        "One hit during failure. After unroute, clicking 重新读取 recovered 1W (5 days, 2026-12-11..12-17; MA5 206.39, MA20 211.00, MA60 245.21, RSI14 37.16, DIF -9.935, DEA -11.565, histogram 3.260), alert gone; pageerror 0."
+      ]
+    },
+    {
+      "id": "intraday-single-point",
+      "passed": true,
+      "evidence": [
+        "mock-intraday-one-point.png"
+      ],
+      "observed": [
+        "Truncated intraday points to only 09:30: no crash; label 宁德时代分时价格图，2026-12-17; summary 共 1 个数据点（09:30 至 09:30）.",
+        "Inline notice: 当前仅有 09:30 一个分时点，价格点与昨收参考线已按真实交易时间绘制。",
+        "Table has one 09:30 row; latest price 207.00, average 207.00, previous close 206.16, +0.41%, volume 5,024 lots, amount 1.04亿元; document width 940=940; pageerror 0."
+      ]
+    }
+  ],
+  "screenshots": 23,
+  "screenshotDir": "evidence/quant-ui"
+}

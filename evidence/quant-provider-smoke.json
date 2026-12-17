@@ -1,0 +1,84 @@
+{
+  "checkedAt": "2026-12-17T01:26:50.293Z",
+  "daily": {
+    "ok": true,
+    "count": 320,
+    "first": {
+      "date": "2025-08-22",
+      "open": 1396.899,
+      "high": 1412.019,
+      "low": 1392.789,
+      "close": 1411.969,
+      "volume": 44971
+    },
+    "last": {
+      "date": "2026-12-17",
+      "open": 1508,
+      "high": 1508,
+      "low": 1508,
+      "close": 1508,
+      "volume": 212
+    },
+    "asOf": "2026-12-17T09:26:25+08:00",
+    "provider": "tencent",
+    "adjustment": "qfq"
+  },
+  "intraday": {
+    "ok": true,
+    "date": "2026-12-17",
+    "count": 1,
+    "previousClose": 1514.02,
+    "first": {
+      "time": "09:30",
+      "price": 1508,
+      "cumulativeVolume": 212,
+      "cumulativeAmount": 31969600,
+      "volume": 212,
+      "amount": 31969600,
+      "averagePrice": 1508
+    },
+    "last": {
+      "time": "09:30",
+      "price": 1508,
+      "cumulativeVolume": 212,
+      "cumulativeAmount": 31969600,
+      "volume": 212,
+      "amount": 31969600,
+      "averagePrice": 1508
+    },
+    "asOf": "2026-12-17T09:26:25+08:00"
+  },
+  "benchmark": {
+    "ok": true,
+    "count": 320,
+    "first": {
+      "date": "2025-08-22",
+      "open": 3772.28,
+      "high": 3825.76,
+      "low": 3772.28,
+      "close": 3825.76,
+      "volume": 698136277
+    },
+    "last": {
+      "date": "2026-12-17",
+      "open": 3627.66,
+      "high": 3627.66,
+      "low": 3627.66,
+      "close": 3627.66,
+      "volume": 3700071
+    },
+    "asOf": "2026-12-17T09:26:03+08:00"
+  },
+  "fundFlow": {
+    "ok": true,
+    "count": 120,
+    "last": {
+      "date": "2026-12-16",
+      "mainNet": -342136736,
+      "smallNet": -201956,
+      "mediumNet": 342338688,
+      "largeNet": -309577888,
+      "superLargeNet": -32558848
+    }
+  }
+}

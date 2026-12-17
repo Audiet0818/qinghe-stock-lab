@@ -11,6 +11,8 @@ import type {
   JobsResponse,
   Mode,
   SentimentFilter,
+  QuantIntradayResponse,
+  QuantResponse,
   RangeKey,
   RefreshResponse,
   StockResponse,
@@ -153,4 +155,14 @@ export function triggerIntelCollect(body: { query?: string; symbols?: string[] }
     method: 'POST',
     body,
   });
+}
+/** 量化日K + 指标 + 对比基准 + 资金流；range 必须原样传给后端（含 1W=5 根）。 */
+export function fetchQuant(symbol: string, range: RangeKey, signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  params.set('range', range);
+  return request<QuantResponse>('/quant/' + encodeURIComponent(symbol) + '?' + params.toString(), { signal });
+}
+
+export function fetchQuantIntraday(symbol: string, signal?: AbortSignal) {
+  return request<QuantIntradayResponse>('/quant/' + encodeURIComponent(symbol) + '/intraday', { signal });
 }

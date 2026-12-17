@@ -7,6 +7,7 @@ import { StockList } from '../components/StockList';
 import { MarketPulse } from '../components/MarketPulse';
 import { WatchlistCard } from '../components/WatchlistCard';
 import { StockIntelPanel } from '../components/StockIntelPanel';
+import { QuantBoard } from '../components/quant/QuantBoard';
 import { fetchStocks } from '../api';
 import { useCatalog } from '../hooks/useCatalog';
 import { useStockDetail } from '../hooks/useStockDetail';
@@ -183,8 +184,13 @@ export function MarketPage({
           }}
           mode={mode}
           cache={detail.data?.metadata?.cache ?? cache}
+          showPriceChart={mode !== 'live'}
         />
       </Box>
+
+      {mode === 'live' && (
+        <QuantBoard symbol={effectiveSymbol} range={range} onRangeChange={onRangeChange} />
+      )}
 
       {mode === 'live' && (
         <StockIntelPanel

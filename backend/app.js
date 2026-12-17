@@ -10,6 +10,8 @@
  *   GET /api/health?mode=live
  *   GET /api/stocks?mode=live&query=
  *   GET /api/stocks/:symbol?mode=live&range=
+ *   GET /api/quant/:symbol?range=1W|1M|3M|1Y
+ *   GET /api/quant/:symbol/intraday
  *   GET /api/data/status
  *   GET /api/data/jobs?limit=20
  *   POST /api/data/refresh
@@ -79,6 +81,11 @@ const LIVE_DISABLED = Object.freeze({
 const INTEL_DISABLED = Object.freeze({
   code: 'INTEL_DISABLED',
   message: '场外信息未启用',
+});
+
+const QUANT_DISABLED = Object.freeze({
+  code: 'QUANT_DISABLED',
+  message: '量化看板未启用',
 });
 
 const INVALID_JSON = Object.freeze({
@@ -302,6 +309,46 @@ export function createApp(options = {}) {
     },
   };
 
+  // 量化看板独立懒加载：真实OHLCV/分时与指标计算不依赖旧行情SQLite。
+  const quantOptions = { ...(options.quantOptions ?? {}) };
+  if (options.quantProvider !== undefined) {
+    quantOptions.provider = options.quantProvider;
+  }
+  if (options.now !== undefined) {
+    quantOptions.now = options.now;
+  }
+
+  const quant = {
+    enabled: options.quant !== false,
+    promise: null,
+    service: null,
+    handlers: null,
+    load() {
+      if (!this.enabled) {
+        return Promise.reject(Object.assign(new Error(QUANT_DISABLED.message), {
+          status: 503,
+          code: QUANT_DISABLED.code,
+        }));
+      }
+      if (this.promise === null) {
+        this.promise = import('./quant/index.js')
+          .then(async (module) => {
+            const service = await module.createDefaultQuantService(quantOptions);
+            this.service = service;
+            this.handlers = module.createQuantHandlers(service);
+            return this.handlers;
+          })
+          .catch((error) => {
+            this.promise = null;
+            this.service = null;
+            this.handlers = null;
+            throw error;
+          });
+      }
+      return this.promise;
+    },
+  };
+
   const liveRoute = (name) => (req, res, next) => {
     live.load()
       .then((handlers) => handlers[name](req, res))
@@ -323,6 +370,20 @@ export function createApp(options = {}) {
         if (error && Number.isInteger(error.status)) {
           res.status(error.status).json({
             error: { code: error.code ?? 'INTEL_UNAVAILABLE', message: error.message },
+          });
+          return;
+        }
+        next(error);
+      });
+  };
+
+  const quantRoute = (name) => (req, res, next) => {
+    quant.load()
+      .then((handlers) => handlers[name](req, res))
+      .catch((error) => {
+        if (error && Number.isInteger(error.status)) {
+          res.status(error.status).json({
+            error: { code: error.code ?? 'QUANT_UNAVAILABLE', message: error.message },
           });
           return;
         }
@@ -367,6 +428,19 @@ export function createApp(options = {}) {
   app.get('/api/intel/jobs', intelJobs);
   app.post('/api/intel/collect', intelCollect);
   app.get('/api/intel', intelGet);
+
+  const quantGet = quantRoute('getQuant');
+  const quantIntraday = quantRoute('getIntraday');
+
+  app.use('/api/quant', (req, res, next) => {
+    if (!quant.enabled) {
+      res.status(503).json({ error: QUANT_DISABLED });
+      return;
+    }
+    next();
+  });
+  app.get('/api/quant/:symbol/intraday', quantIntraday);
+  app.get('/api/quant/:symbol', quantGet);
 
   app.get('/api/health', (req, res, next) => {
     const mode = readMode(req);
@@ -493,6 +567,23 @@ export function createApp(options = {}) {
       intel.handlers = null;
       intel.promise = null;
       if (service) {
+        await service.close();
+      }
+    },
+  };
+
+  app.locals.quantApi = {
+    enabled: quant.enabled,
+    async getService() {
+      await quant.load();
+      return quant.service;
+    },
+    async close() {
+      const service = quant.service;
+      quant.service = null;
+      quant.handlers = null;
+      quant.promise = null;
+      if (service && typeof service.close === 'function') {
         await service.close();
       }
     },

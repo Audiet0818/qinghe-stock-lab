@@ -1,0 +1,292 @@
+{
+  "passed": true,
+  "base": "https://qinghe-stock-lab.onrender.com",
+  "testedAt": "2026-12-10T13:55:06.494Z",
+  "radar": {
+    "ms": 3624,
+    "itemCount": 25,
+    "stats": {
+      "rawCount": 48,
+      "cleanedCount": 48,
+      "dedupedCount": 0,
+      "storedCount": 48,
+      "byCategory": {
+        "news": 12,
+        "announcement": 0,
+        "report": 0,
+        "flash": 24,
+        "social": 12
+      }
+    },
+    "sourcesStatus": [
+      {
+        "id": "sina_flash",
+        "name": "新浪财经7×24",
+        "category": "flash",
+        "ok": true,
+        "count": 12,
+        "durationMs": 121,
+        "statusCode": 200,
+        "error": null
+      },
+      {
+        "id": "eastmoney_flash",
+        "name": "东方财富7×24快讯",
+        "category": "flash",
+        "ok": true,
+        "count": 12,
+        "durationMs": 3011,
+        "statusCode": 200,
+        "error": null
+      },
+      {
+        "id": "eastmoney_guba",
+        "name": "东方财富股吧热议",
+        "category": "social",
+        "ok": true,
+        "count": 12,
+        "durationMs": 246,
+        "statusCode": 200,
+        "error": null
+      },
+      {
+        "id": "eastmoney_news",
+        "name": "东方财富财经新闻",
+        "category": "news",
+        "ok": true,
+        "count": 12,
+        "durationMs": 66,
+        "statusCode": 200,
+        "error": null
+      }
+    ],
+    "sentimentSummary": {
+      "overallScore": -2,
+      "overallLabel": "neutral",
+      "counts": {
+        "bullish": 8,
+        "bearish": 12,
+        "neutral": 24,
+        "mixed": 4
+      },
+      "factorBreakdown": [
+        {
+          "id": "geopolitics",
+          "name": "政要与地缘",
+          "count": 11,
+          "avgScore": -9
+        },
+        {
+          "id": "macro_policy",
+          "name": "宏观与央行",
+          "count": 18,
+          "avgScore": -4
+        },
+        {
+          "id": "industry_event",
+          "name": "产业链事件",
+          "count": 19,
+          "avgScore": 3
+        },
+        {
+          "id": "commodity_fx",
+          "name": "大宗与外盘",
+          "count": 2,
+          "avgScore": -12
+        },
+        {
+          "id": "social_sentiment",
+          "name": "股吧与舆情",
+          "count": 20,
+          "avgScore": 1
+        },
+        {
+          "id": "governance_reg",
+          "name": "治理与监管",
+          "count": 1,
+          "avgScore": -8
+        }
+      ],
+      "topSignalSample": {
+        "id": "202612073948764626",
+        "title": "特朗普300%关税施压,三星、SK海力士陷入两难",
+        "sourceName": "东方财富财经新闻",
+        "score": -71,
+        "label": "bearish",
+        "factors": [
+          "geopolitics",
+          "industry_event"
+        ],
+        "entities": [
+          "特朗普"
+        ],
+        "transmission": [
+          {
+            "trigger": "政要关税/出口限制表态",
+            "sectors": [
+              "半导体",
+              "AI算力",
+              "国产替代",
+              "军工"
+            ],
+            "symbols": [
+              "300750"
+            ],
+            "direction": "bearish",
+            "impact": "海外限制与关税扰动出口链，同时催化国产替代与自主可控关注"
+          },
+          {
+            "trigger": "产业链/科技巨头事件",
+            "sectors": [
+              "半导体",
+              "AI算力",
+              "消费电子",
+              "新能源汽车"
+            ],
+            "symbols": [
+              "300750",
+              "002594"
+            ],
+            "direction": "neutral",
+            "impact": "产业链订单与科技巨头动向影响相关成长板块"
+          }
+        ]
+      }
+    }
+  },
+  "trumpHuang": {
+    "ms": 775,
+    "itemCount": 13,
+    "overallScore": -9,
+    "overallLabel": "bearish",
+    "sample": {
+      "title": "英伟达股东就黄仁勋复职起诉董事会,称董事会屈服于特朗普的压力,且11名董事中至少有一半缺乏对黄仁勋的充分独立性",
+      "sourceName": "东方财富财经新闻",
+      "sentiment": {
+        "score": -59,
+        "label": "bearish",
+        "confidence": 95,
+        "intensity": "high",
+        "factors": [
+          "geopolitics",
+          "industry_event",
+          "governance_reg"
+        ],
+        "entities": [
+          "英伟达",
+          "黄仁勋",
+          "特朗普"
+        ],
+        "signals": [
+          {
+            "term": "起诉",
+            "polarity": "bearish",
+            "weight": -25,
+            "factor": "governance_reg",
+            "negated": false
+          },
+          {
+            "term": "屈服",
+            "polarity": "bearish",
+            "weight": -22,
+            "factor": "geopolitics",
+            "negated": false
+          },
+          {
+            "term": "调查",
+            "polarity": "bearish",
+            "weight": -12,
+            "factor": "governance_reg",
+            "negated": false
+          }
+        ],
+        "transmission": [
+          {
+            "trigger": "政要关税/出口限制表态",
+            "sectors": [
+              "半导体",
+              "AI算力",
+              "国产替代",
+              "军工"
+            ],
+            "symbols": [
+              "300750"
+            ],
+            "direction": "bearish",
+            "impact": "海外限制与关税扰动出口链，同时催化国产替代与自主可控关注"
+          },
+          {
+            "trigger": "产业链/科技巨头事件",
+            "sectors": [
+              "半导体",
+              "AI算力",
+              "消费电子",
+              "新能源汽车"
+            ],
+            "symbols": [
+              "300750",
+              "002594"
+            ],
+            "direction": "neutral",
+            "impact": "产业链订单与科技巨头动向影响相关成长板块"
+          },
+          {
+            "trigger": "公司治理/监管事件",
+            "sectors": [
+              "上市公司治理",
+              "券商",
+              "白酒"
+            ],
+            "symbols": [],
+            "direction": "bearish",
+            "impact": "治理与监管事件影响风险溢价与机构持仓偏好"
+          }
+        ]
+      }
+    }
+  },
+  "stock600519": {
+    "ms": 181,
+    "itemCount": 20,
+    "sourcesOk": 7,
+    "sourcesTotal": 7,
+    "sentimentSummary": {
+      "overallScore": 7,
+      "overallLabel": "neutral",
+      "counts": {
+        "bullish": 14,
+        "bearish": 2,
+        "neutral": 22,
+        "mixed": 0
+      }
+    }
+  },
+  "geopoliticsFilterCount": 10,
+  "status": {
+    "sourcesCount": 7,
+    "factorsCount": 6,
+    "storage": {
+      "engine": "SQLite",
+      "persistent": false,
+      "totalItems": 146,
+      "totalQueries": 4,
+      "totalJobs": 3,
+      "byCategory": {
+        "news": 48,
+        "announcement": 37,
+        "report": 24,
+        "flash": 24,
+        "social": 13
+      }
+    },
+    "sentimentDistribution": {
+      "bullish": 38,
+      "bearish": 19,
+      "neutral": 85,
+      "mixed": 4,
+      "total": 146,
+      "bullishRatio": 0.2603,
+      "bearishRatio": 0.1301
+    }
+  }
+}

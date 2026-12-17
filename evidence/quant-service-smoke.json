@@ -1,0 +1,61 @@
+{
+  "checkedAt": "2026-12-17T01:32:51.068Z",
+  "quant": {
+    "candles": 252,
+    "signals": 14,
+    "benchmarkPoints": 252,
+    "fundFlowStatus": "ok",
+    "fundFlowPoints": 120,
+    "lastCandle": {
+      "date": "2026-12-17",
+      "open": 1508,
+      "high": 1517.9,
+      "low": 1508,
+      "close": 1517.8,
+      "volume": 1149
+    },
+    "lastIndicators": {
+      "ma5": 1527.724,
+      "ma20": 1497.4655,
+      "ma60": 1397.254833,
+      "rsi14": 59.729469,
+      "dif": 28.528773,
+      "dea": 31.158518
+    },
+    "metadata": {
+      "dailyProvider": "tencent",
+      "benchmarkProvider": "tencent",
+      "volumeUnit": "lots",
+      "priceUnit": "CNY",
+      "cache": {
+        "daily": "miss",
+        "benchmark": "miss",
+        "fundFlow": "miss"
+      },
+      "warmupBars": 320
+    }
+  },
+  "intraday": {
+    "date": "2026-12-17",
+    "points": 4,
+    "previousClose": 1514.02,
+    "first": {
+      "time": "09:30",
+      "price": 1508,
+      "cumulativeVolume": 212,
+      "cumulativeAmount": 31969600,
+      "volume": 212,
+      "amount": 31969600,
+      "averagePrice": 1508
+    },
+    "last": {
+      "time": "09:33",
+      "price": 1517.8,
+      "cumulativeVolume": 1149,
+      "cumulativeAmount": 173822980,
+      "volume": 218,
+      "amount": 33081432.939999998,
+      "averagePrice": 1512.8196692776328
+    }
+  }
+}

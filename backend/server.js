@@ -18,6 +18,7 @@ const port = resolvePort(process.env.PORT);
 const host = process.env.HOST || '0.0.0.0';
 const liveApi = app.locals.liveApi;
 const intelApi = app.locals.intelApi;
+const quantApi = app.locals.quantApi;
 const liveEnabled = process.env.QINGHE_LIVE !== '0';
 
 const server = app.listen(port, host, () => {
@@ -94,10 +95,11 @@ async function shutdown(signal) {
     return;
   }
   shuttingDown = true;
-  console.log(`[qinghe-api] 收到 ${signal}，正在关闭实时行情与场外信息服务…`);
+  console.log(`[qinghe-api] 收到 ${signal}，正在关闭行情、场外信息与量化服务…`);
   const closers = [
     ['qinghe-live', liveApi],
     ['qinghe-intel', intelApi],
+    ['qinghe-quant', quantApi],
   ];
   for (const [name, api] of closers) {
     try {

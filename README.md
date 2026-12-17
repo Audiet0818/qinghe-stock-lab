@@ -1,6 +1,6 @@
 # 青禾行情 · QINGHE
 
-浅色、小圆角 Material 股票查询与场外情报应用。React 19 + TypeScript + MUI 前端，Express 5 ESM 后端，接入腾讯真实 A 股行情与 7 个真实 A 股/全球场外信息源（财经新闻、巨潮/东财公告、研报摘要、新浪/东财 7×24 全球快讯、东财股吧热议），内置 6 大特殊场外因素分类、可解释金融情感与传导链分析、SQLite 结构化持久化与定时采集。
+浅色、小圆角 Material 股票查询、量化看板与场外情报应用。React 19 + TypeScript + MUI + Lightweight Charts 前端，Express 5 ESM 后端，接入腾讯真实 A 股 OHLCV/分时行情、上证指数、东方财富资金流与 7 个真实 A 股/全球场外信息源，内置 MA/MACD/RSI/BOLL、6 大特殊场外因素分类、可解释金融情感与传导链分析、SQLite 结构化持久化与定时采集。
 
 ## 两种独立数据模式
 
@@ -44,11 +44,19 @@ TTL 缓存与并发请求合并 → Express JSON API → React
 
 ## 界面
 
-- 行情概览：代码/中文名搜索、详情、四档走势图、行情指标。
+- 行情概览：代码/中文名搜索、详情、四档周期，以及日K/成交量、MA/BOLL 叠加、MACD/RSI 切换、分时均价、上证指数对比和资金流。
 - 自选清单：保存在浏览器，真实和演示模式分别维护。
 - 数据中心：数据源、SQLite 行数、缓存命中率、任务记录、下次运行与手动更新。
 - 关于项目：展示采集、清洗、存储与接口架构。
 - 延续小圆角：主卡 12px、输入 10px、按钮导航 8px、标签 6px，兼容手机。
+
+## 量化看板
+
+- **真实数据**：真实模式直接读取腾讯前复权日线与日内分时，不复用演示样本；日K保留开高低收和成交量，分时由累计成交量/额计算每点增量与均价。
+- **统一预热**：每次先计算完整最近320根日线，再截取1W/1M/3M/1Y的5/22/66/252根，避免切换周期改变同一交易日的指标值。
+- **标准指标**：MA 5/20/60、成交量MA 5/20、MACD 12/26/9（柱为 `2×(DIF-DEA)`）、Wilder RSI 14、BOLL 20与总体标准差±2σ。
+- **交易信号**：相对前5日均量1.8倍的放量提示，以及主板9.8%、创业板19.8%的涨跌停阈值标记；看板标明对应计算阈值与前复权数据口径。
+- **交互与降级**：十字光标、滚轮/触控缩放、图例读数、窗口自适应；上证指数按首个共同交易日归一化，资金流缺失不影响主K线。演示模式继续使用独立简洁走势图，不请求真实量化接口。
 
 ## HTTP 接口
 
@@ -57,6 +65,8 @@ TTL 缓存与并发请求合并 → Express JSON API → React
 | GET | `/api/health?mode=live` | 真实数据服务状态 |
 | GET | `/api/stocks?mode=live&query=茅台` | A 股真实报价与搜索 |
 | GET | `/api/stocks/600519?mode=live&range=1Y` | 报价与真实历史序列 |
+| GET | `/api/quant/600519?range=3M` | 真实OHLCV、MA/MACD/RSI/BOLL、信号、指数对比与资金流 |
+| GET | `/api/quant/600519/intraday` | 真实分时价格、均价及增量成交量/额 |
 | GET | `/api/data/status` | 数据源、数据库、缓存与调度状态 |
 | GET | `/api/data/jobs?limit=20` | 最近采集任务 |
 | POST | `/api/data/refresh` | 异步采集；JSON 可传 `symbols` |
@@ -68,7 +78,7 @@ Invoke-RestMethod http://localhost:8787/api/data/status
 Invoke-RestMethod -Method Post -Uri http://localhost:8787/api/data/refresh -ContentType application/json -Body '{"symbols":["600519"]}'
 ```
 
-接口完整约定见 [升级契约](UPGRADE-SPEC.md)，原演示协议保留在 [阶段 1 规格](SPEC.md)。
+接口完整约定见 [量化看板契约](QUANT-SPEC.md)、[场外信号契约](SIGNAL-SPEC.md) 与 [升级契约](UPGRADE-SPEC.md)，原演示协议保留在 [阶段 1 规格](SPEC.md)。
 
 ## 验证
 
@@ -96,6 +106,7 @@ node evidence/live-smoke.mjs
 ```text
 frontend/          React + MUI，模式切换、行情与数据中心
 backend/providers/ 公开行情适配器与清洗
+backend/quant/     OHLCV/分时、量化指标、缓存与独立API
 backend/live/      SQLite、缓存、采集任务与调度
 backend/data/      独立确定性演示样本
 backend/tests/     parser、存储、接口与回归测试
