@@ -1,0 +1,62 @@
+{
+  "passed": true,
+  "generatedAt": "2026-12-17T03:20:06.424Z",
+  "method": "Inject HTTP 503 for all Tencent and Eastmoney history hosts; use real Sina raw daily and qfq.js responses",
+  "daily": {
+    "provider": "sina",
+    "bars": 320,
+    "first": {
+      "date": "2025-08-21",
+      "open": 1396.08,
+      "high": 1397.55,
+      "low": 1386.66,
+      "close": 1391.08,
+      "volume": 30890.57
+    },
+    "last": {
+      "date": "2026-12-16",
+      "open": 1521.11,
+      "high": 1528.85,
+      "low": 1503.88,
+      "close": 1514.02,
+      "volume": 28208.69
+    },
+    "sample20260626": {
+      "date": "2026-06-26",
+      "open": 1199,
+      "high": 1199,
+      "low": 1168.1,
+      "close": 1168.63,
+      "volume": 50066.47
+    },
+    "asOf": null
+  },
+  "benchmark": {
+    "provider": "sina",
+    "bars": 320,
+    "first": {
+      "date": "2025-08-21",
+      "open": 3770.676,
+      "high": 3787.981,
+      "low": 3757.992,
+      "close": 3771.099,
+      "volume": 691552959
+    },
+    "last": {
+      "date": "2026-12-16",
+      "open": 3608.434,
+      "high": 3638.814,
+      "low": 3606.472,
+      "close": 3622.139,
+      "volume": 413067795
+    },
+    "asOf": null
+  },
+  "attemptedHosts": [
+    "proxy.finance.qq.com",
+    "web.ifzq.gtimg.cn",
+    "ifzq.gtimg.cn",
+    "money.finance.sina.com.cn",
+    "finance.sina.com.cn"
+  ]
+}

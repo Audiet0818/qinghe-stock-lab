@@ -1,0 +1,23 @@
+{
+  "passed": true,
+  "generatedAt": "2026-12-17T03:37:49.895Z",
+  "method": "Inject HTTP 503 for all Tencent legacy history hosts; use real Sina raw daily and qfq.js responses",
+  "provider": "sina",
+  "bars": 320,
+  "first": {
+    "date": "2025-08-21",
+    "close": 1391.08
+  },
+  "last": {
+    "date": "2026-12-16",
+    "close": 1514.02
+  },
+  "asOf": null,
+  "attemptedHosts": [
+    "proxy.finance.qq.com",
+    "web.ifzq.gtimg.cn",
+    "ifzq.gtimg.cn",
+    "money.finance.sina.com.cn",
+    "finance.sina.com.cn"
+  ]
+}

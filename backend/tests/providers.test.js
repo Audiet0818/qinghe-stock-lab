@@ -80,6 +80,37 @@ function textResponse(text, status = 200) {
   });
 }
 
+/** 2026-12-17 实测新浪 qfq.js 因子片段与未复权日线（真实日期/数值，原响应日期降序并带 base64 尾注）。 */
+const SINA_FACTORS_600519 = [
+  ['2026-06-26', '1.0000000000000000'],
+  ['2025-12-19', '1.0236675985693000'],
+  ['2025-06-26', '1.0410970621031000'],
+  ['1900-01-01', '8.8825126710204000'],
+];
+const SINA_RAW_600519 = [
+  { day: '2025-12-18', open: '1433.500', high: '1438.880', low: '1426.110', close: '1431.000', volume: '1782995' },
+  { day: '2025-12-19', open: '1410.000', high: '1412.450', low: '1401.010', close: '1410.000', volume: '2650868' },
+  { day: '2026-06-26', open: '1199.000', high: '1199.000', low: '1168.100', close: '1168.630', volume: '5006647' },
+];
+/** 新浪前复权后按旧契约仅保留 {date, close}；close 为 2 位小数四舍五入结果。 */
+const SINA_HISTORY_600519 = [
+  { date: '2025-12-18', close: 1374.51 },
+  { date: '2025-12-19', close: 1377.4 },
+  { date: '2026-06-26', close: 1168.63 },
+];
+
+function sinaQfqText(factorPairs = SINA_FACTORS_600519, variable = 'sh600519qfq') {
+  const data = factorPairs.map(([d, f]) => ({ d, f }));
+  return `var ${variable}=${JSON.stringify({ total: data.length, data })}\n/* base64 tail */`;
+}
+
+function sinaQfqResponse(factorPairs = SINA_FACTORS_600519, variable = 'sh600519qfq') {
+  return new Response(sinaQfqText(factorPairs, variable), {
+    status: 200,
+    headers: { 'content-type': 'application/x-javascript' },
+  });
+}
+
 describe('providerInfo / ASTOCKS', () => {
   it('providerInfo 指向腾讯公开接口', () => {
     assert.deepEqual(providerInfo, {
@@ -591,9 +622,151 @@ describe('网络层：依赖注入、重试与错误', () => {
     await assert.rejects(() => badCode.fetchHistory('600519'), { code: 'PROVIDER_BAD_RESPONSE' });
 
     const empty = createTencentProvider({
-      fetch: async () => jsonResponse({ code: 0, data: { sh600519: { day: [], qfqday: [] } } }),
+      fetch: async (url) => {
+        if (url.startsWith('https://money.finance.sina.com.cn/')) return jsonResponse([]);
+        if (url.startsWith('https://finance.sina.com.cn/realstock/company/')) return sinaQfqResponse();
+        return jsonResponse({ code: 0, data: { sh600519: { day: [], qfqday: [] } } });
+      },
     });
     await assert.rejects(() => empty.fetchHistory('600519'), { code: 'PROVIDER_EMPTY_HISTORY' });
+  });
+
+  it('腾讯 proxy/web/ifzq 均失败后回退新浪，仍只返回 date/close', async () => {
+    const calls = [];
+    const provider = createTencentProvider({
+      retries: 0,
+      fetch: async (url, init) => {
+        calls.push({ url, referer: new Headers(init.headers).get('referer') });
+        if (url.startsWith('https://proxy.finance.qq.com/')) return new Response('', { status: 503 });
+        if (url.startsWith('https://web.ifzq.gtimg.cn/')) return new Response('', { status: 502 });
+        if (url.startsWith('https://ifzq.gtimg.cn/')) throw new TypeError('fetch failed');
+        if (url.startsWith('https://money.finance.sina.com.cn/')) return jsonResponse(SINA_RAW_600519);
+        if (url === 'https://finance.sina.com.cn/realstock/company/sh600519/qfq.js') return sinaQfqResponse();
+        throw new Error('unexpected URL: ' + url);
+      },
+    });
+    const result = await provider.fetchHistory('600519');
+    assert.equal(calls.length, 5);
+    assert.match(calls[0].url, /^https:\/\/proxy\.finance\.qq\.com\//);
+    assert.match(calls[1].url, /^https:\/\/web\.ifzq\.gtimg\.cn\//);
+    assert.match(calls[2].url, /^https:\/\/ifzq\.gtimg\.cn\//);
+    assert.equal(calls[3].url, 'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh600519&scale=240&ma=no&datalen=320');
+    assert.equal(calls[4].url, 'https://finance.sina.com.cn/realstock/company/sh600519/qfq.js');
+    assert.equal(calls[0].referer, 'https://gu.qq.com/');
+    assert.equal(calls[2].referer, 'https://gu.qq.com/');
+    assert.equal(calls[3].referer, 'https://finance.sina.com.cn/');
+    assert.equal(calls[4].referer, 'https://finance.sina.com.cn/');
+    assert.equal(calls.some(({ url }) => /eastmoney/i.test(url)), false);
+    assert.equal(result.provider, 'sina');
+    assert.equal(result.asOf, null);
+    assert.deepEqual(result.history, SINA_HISTORY_600519);
+    for (const row of result.history) {
+      assert.deepEqual(Object.keys(row).sort(), ['close', 'date']);
+    }
+  });
+
+  it('新浪备用源按交易所构造代码、前复权并保持 320 根上限', async () => {
+    const rows = [];
+    const start = Date.UTC(2025, 0, 1);
+    for (let i = 0; i < 325; i += 1) {
+      const day = new Date(start + i * 86400000).toISOString().slice(0, 10);
+      rows.push({
+        day,
+        open: '10.000',
+        high: '20.000',
+        low: '1.000',
+        close: (10 + i / 100).toFixed(3),
+        volume: '1000',
+      });
+    }
+    const urls = [];
+    const provider = createTencentProvider({
+      retries: 0,
+      fetch: async (url) => {
+        urls.push(url);
+        if (url.startsWith('https://money.finance.sina.com.cn/')) return jsonResponse(rows);
+        if (url === 'https://finance.sina.com.cn/realstock/company/sh600519/qfq.js') {
+          return sinaQfqResponse([['1900-01-01', '1.0000000000000000']]);
+        }
+        return new Response('', { status: 503 });
+      },
+    });
+    const result = await provider.fetchHistory('600519');
+    assert.equal(urls.length, 5);
+    assert.equal(result.history.length, 320);
+    assert.deepEqual(result.history[0], { date: rows[5].day, close: 10.05 });
+    assert.deepEqual(result.history.at(-1), { date: rows[324].day, close: 13.24 });
+    assert.ok(result.history.every((row, index) => index === 0 || result.history[index - 1].date < row.date));
+    assert.ok(result.history.every((row) => Object.keys(row).length === 2));
+    assert.equal(result.provider, 'sina');
+    assert.equal(result.asOf, null);
+  });
+
+  it('新浪备用源按市场前缀请求深市代码，且仍只输出 date/close', async () => {
+    const urls = [];
+    const provider = createTencentProvider({
+      retries: 0,
+      fetch: async (url) => {
+        urls.push(url);
+        if (url.startsWith('https://money.finance.sina.com.cn/')) {
+          return jsonResponse([{
+            day: '2025-12-18', open: '10.000', high: '10.500', low: '9.900', close: '10.200', volume: '123456',
+          }]);
+        }
+        if (url === 'https://finance.sina.com.cn/realstock/company/sz000001/qfq.js') {
+          return sinaQfqResponse([['1900-01-01', '1.0000000000000000']], 'sz000001qfq');
+        }
+        return new Response('', { status: 503 });
+      },
+    });
+    const result = await provider.fetchHistory('000001');
+    assert.equal(urls[3], 'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sz000001&scale=240&ma=no&datalen=320');
+    assert.equal(urls[4], 'https://finance.sina.com.cn/realstock/company/sz000001/qfq.js');
+    assert.deepEqual(result.history, [{ date: '2025-12-18', close: 10.2 }]);
+    assert.equal(result.provider, 'sina');
+    assert.equal(result.asOf, null);
+  });
+
+  it('新浪备用源的坏 JSON、空日线与缺因子统一映射为 ProviderError', async () => {
+    const makeProvider = (rawResponse, qfqResponse = sinaQfqResponse()) => createTencentProvider({
+      retries: 0,
+      fetch: async (url) => {
+        if (url.startsWith('https://money.finance.sina.com.cn/')) return rawResponse;
+        if (url.startsWith('https://finance.sina.com.cn/realstock/company/')) return qfqResponse;
+        return new Response('', { status: 503 });
+      },
+    });
+    await assert.rejects(
+      () => makeProvider(new Response('<html>bad gateway</html>', { status: 200 })).fetchHistory('600519'),
+      (error) => error instanceof ProviderError
+        && error.code === 'PROVIDER_BAD_RESPONSE'
+        && !error.message.includes('<html>'),
+    );
+    await assert.rejects(
+      () => makeProvider(jsonResponse([])).fetchHistory('600519'),
+      { code: 'PROVIDER_EMPTY_HISTORY' },
+    );
+    await assert.rejects(
+      () => makeProvider(jsonResponse(SINA_RAW_600519), sinaQfqResponse([['2026-06-26', '1.0000000000000000']])).fetchHistory('600519'),
+      { code: 'PROVIDER_EMPTY_HISTORY' },
+    );
+  });
+
+  it('fetchHistory 收到已取消信号时不发起请求', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    let called = 0;
+    const provider = createTencentProvider({
+      fetch: async () => {
+        called += 1;
+        return jsonResponse(HISTORY_600519);
+      },
+    });
+    await assert.rejects(
+      () => provider.fetchHistory('600519', { signal: controller.signal }),
+      { code: 'PROVIDER_ABORTED' },
+    );
+    assert.equal(called, 0);
   });
 });
 

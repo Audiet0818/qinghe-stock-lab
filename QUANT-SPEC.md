@@ -3,7 +3,7 @@
 ## 目标与边界
 - 在现有真实/演示双模式、7源场外情报与SQLite持久化之上增加独立量化模块，不改旧 `/api/stocks` 与 `/api/intel` 响应形状。
 - live量化只使用真实上游；demo继续使用既有确定性样本和原PriceChart，不伪装真实K线。
-- 主行情：腾讯 proxy.finance.qq.com 前复权日线为首选，腾讯 web.ifzq 同源日线、腾讯 ifzq.gtimg.cn 独立主机与东方财富前复权 kline 依次回退；分时使用腾讯 proxy；上证指数对比固定 sh000001 / 东财 1.000001；资金流向使用东方财富 push2his。每次完整历史只取一个实际来源，不跨源拼接。
+- 主行情：腾讯 proxy.finance.qq.com 前复权日线为首选，腾讯 web.ifzq、腾讯 ifzq.gtimg.cn、真实新浪前复权日线与东方财富前复权 kline 依次回退；分时使用腾讯 proxy；上证指数对比固定 sh000001 / 东财 1.000001；资金流向使用东方财富 push2his。每次完整历史只取一个实际来源，不跨源拼接。
 - 前端新增 lightweight-charts@5.4.0；保持浅色Material、小圆角、无防御性文案。
 
 ## 已实测真实接口（2026-12-17 09:05 +08）
@@ -11,6 +11,7 @@
 - 分时 `https://proxy.finance.qq.com/ifzqgtimg/appstock/app/minute/query?code=sh600519` HTTP200；`data[code].data.date=YYYYMMDD`，`data[code].data.data` 行 `HHmm price cumulativeVolume cumulativeAmount`。成交量手、成交额元。增量=max(0,current-prev)，首条增量=首条累计。均价=averagePrice=cumulativeAmount/(cumulativeVolume*100)（当日累计成交均价），累计量为0时null；volume/amount仍保留每点增量。
 - 指数 `...fqkline/get?param=sh000001,day,,,320,qfq` HTTP200，name上证指数。
 - 资金 `https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?lmt=320&klt=101&secid=1.600519&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65` HTTP200；行顺序 date,mainNet,smallNet,mediumNet,largeNet,superLargeNet,...，金额元。secid上海1./深圳0.。缺失记 `-`，解析为 `null` 并保留该日point，不得转0。
+- 新浪raw `https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh600519&scale=240&ma=no&datalen=320` 返回JSON数组、320根已完成交易日OHLCV，volume股；股票同时读取 `https://finance.sina.com.cn/realstock/company/sh600519/qfq.js`，按AkShare口径对OHLC执行 `raw / factor`，factor取不晚于交易日的最新除权记录，价格round2、volume/100转为手。指数sh000001无复权因子，raw OHLC直接保留、volume/100。新浪asOf=null，provider=sina；其乘法复权与腾讯加法复权在早期交易日存在口径差异，最近因子1区间一致，禁止混拼。
 
 ## 新文件与写入分工
 - quant-data子智能体：`backend/quant/provider.js`、`backend/tests/quant-provider.test.js`。
@@ -20,9 +21,9 @@
 
 ## Provider接口（quant-data）
 `createQuantProvider({fetch=globalThis.fetch,timeoutMs=6000,retries=1,now}?)` 返回：
-- `fetchDaily(symbol,{signal}?) -> {stock,candles,asOf:string|null,provider:"tencent"|"eastmoney",adjustment:"qfq"}`；仅现有8支真实A股，非法代码抛量化ProviderError。腾讯股票必须有非空 qfqday，东财必须 fqt=1，均不得把未复权 day 标成 qfq；指数允许使用 day。qt[30] 缺失或非法、或东财未提供时间时 asOf=null，不伪造收盘时间。
+- `fetchDaily(symbol,{signal}?) -> {stock,candles,asOf:string|null,provider:"tencent"|"sina"|"eastmoney",adjustment:"qfq"}`；仅现有8支真实A股，非法代码抛量化ProviderError。腾讯股票必须有非空 qfqday，新浪股票必须使用qfq.js完成真实复权，东财必须 fqt=1，均不得把未复权 day 标成 qfq；指数允许使用 day。qt[30] 缺失或非法、或新浪/东财未提供时间时 asOf=null，不伪造收盘时间。
 - `fetchIntraday(symbol,{signal}?) -> {stock,date,previousClose,points,asOf,provider:"tencent"}`；point `{time:"HH:mm",price,cumulativeVolume,cumulativeAmount,volume,amount,averagePrice}`。
-- `fetchBenchmark({signal}?) -> {symbol:"000001",name:"上证指数",candles,asOf,provider:"tencent"|"eastmoney"}`；内部固定腾讯 sh000001 / 东财 1.000001，避免与平安银行混淆。
+- `fetchBenchmark({signal}?) -> {symbol:"000001",name:"上证指数",candles,asOf,provider:"tencent"|"sina"|"eastmoney"}`；内部固定腾讯/新浪 sh000001 / 东财 1.000001，避免与平安银行混淆。
 - `fetchFundFlow(symbol,{signal}?) -> {points:[{date,mainNet,smallNet,mediumNet,largeNet,superLargeNet}],asOf:null,provider:"eastmoney"}`。
 - 所有输出严格校验、日期升序去重、数值有限、OHLC非负、close>0、high>=max(open,close,low)、low<=min(open,close,high)，volume>=0。空数据/坏JSON/HTTP错误使用可识别错误码与retryable。
 
@@ -42,7 +43,7 @@
 - 在完整320根上算指标，再统一按 1W=5、1M=22、3M=66、1Y=252 根截取 candles 和每个指标数组，保证窗口前预热正确。
 - `benchmark:{symbol:"000001",name:"上证指数",points:[{date,stock,index,relative}]}`；stock/index均为可见窗口首个共同交易日=0的累计收益%，relative=stock-index。无对比数据points=[]。
 - `fundFlow:{provider:"eastmoney",status:"ok"|"unavailable",points:[...visible dates...]}`；资金失败不影响主K线，金额保持元，前端格式化。
-- metadata `{dailyProvider:"tencent",benchmarkProvider:"tencent",volumeUnit:"lots",priceUnit:"CNY",cache:{...},warmupBars:320}`。
+- metadata `{dailyProvider:"tencent"|"sina"|"eastmoney",benchmarkProvider:"tencent"|"sina"|"eastmoney",volumeUnit:"lots",priceUnit:"CNY",cache:{...},warmupBars:320}`。
 - 内存TTL/单飞缓存：完整日线/指数/资金30s，实时分时15s；以symbol为键，失败短负缓存5s；进程重启自动失效。不得污染旧live store。
 ### GET `/api/quant/:symbol/intraday`
 200：`{symbol,stock,date,previousClose,points,asOf,fetchedAt,metadata:{provider:"tencent",volumeUnit:"lots",amountUnit:"CNY",cache}}`。
@@ -58,6 +59,6 @@
 
 ## 验收
 - 旧188测试不回归；新增数学已知向量、 warmup、空输入、除零、非法行、超时/501/空数据、单飞、TTL、缓存隔离、range切片、资金失败降级、路由参数测试。
-- `npm test`、`npm run build`通过；真实600519至少66根3M，OHLCV与腾讯原值一致；分时真实日期与点数；指标长度等于candles。
+- `npm test`、`npm run build`通过；真实600519至少66根3M，按metadata实际来源复核OHLCV与复权公式；分时真实日期与点数；指标长度等于candles。
 - 浏览器日K/量柱/MA/BOLL/MACD/RSI、分时、对比、股票切换、range切换、tooltip/缩放、移动端均验收。
 - GitHub main推送、CI通过、Render重启后真实API与页面验收，更新README/SUBMISSION/ACCEPTANCE和阶段3交付包。

@@ -41,12 +41,12 @@
 
 ## 阶段 3 量化能力
 
-1. **真实 OHLCV 与分时**：前复权日线一次返回 320 根完整历史，字段含开、高、低、收、量；腾讯 proxy → 腾讯 web → 腾讯 ifzq → 东方财富 fqt=1 顺序回退，实际来源随 metadata 返回。分时按当日累计成交额 ÷（累计成交量 × 100）计算成交均价，同时保留每点增量。
+1. **真实 OHLCV 与分时**：前复权日线一次返回 320 根完整历史，字段含开、高、低、收、量；腾讯 proxy → 腾讯 web → 腾讯 ifzq → 新浪 raw+qfq.js → 东方财富 fqt=1 顺序回退，实际来源随 metadata 返回；新浪 OHLC 按 `raw/factor` 复权、成交量由股转为手。分时按当日累计成交额 ÷（累计成交量 × 100）计算成交均价，同时保留每点增量。
 2. **规范交互图表**：Lightweight Charts 5.4.0 实现蜡烛图、独立成交量窗格、MA/BOLL 叠加、MACD/RSI 副图、分时与上证指数归一化对比；支持十字光标、滚轮/触摸缩放、拖动和指标开关。
 3. **后端量化计算**：MA5/20/60、量 MA5/20、MACD(12,26,9)、Wilder RSI14、BOLL(20,2σ) 均在完整历史上计算，再按 1W/1M/3M/1Y 截取 5/22/66/252 根；异常量和涨跌停信号在页面可见。
 4. **可复核数据链路**：独立验收程序另写指标实现逐项复算，历史 OHLCV 与腾讯原值一致；真实 API 验收见 [quant-acceptance.json](evidence/quant-acceptance.json)，原始字段样本见 [quant-source-sample.json](evidence/quant-source-sample.json)。
 5. **缓存与旧功能隔离**：量化内存 TTL/单飞缓存独立于 SQLite 行情与情报存储；指数、资金分别降级；真实模式显示新看板，演示模式继续使用原折线且不请求量化接口。
-6. **回归**：2026-12-17 根智能体执行最终 298 tests / 25 suites，298 pass / 0 fail；前端 TypeScript 与 Vite 构建通过（986 modules）。完整记录见 [ACCEPTANCE.md](ACCEPTANCE.md)。
+6. **回归**：2026-12-17 根智能体执行最终 322 tests / 26 suites，322 pass / 0 fail；前端 TypeScript 与 Vite 构建通过（986 modules）。量化五源链与旧历史新浪回退均有真实故障注入验收，完整记录见 [ACCEPTANCE.md](ACCEPTANCE.md)。
 
 ## 部署信息
 

@@ -92,12 +92,12 @@
 
 | 项目 | 实现及实际观测 |
 |---|---|
-| 真实行情 | 8 支 A 股完整 320 根前复权 OHLCV 与最新交易日分时；日线按腾讯 proxy → 腾讯 web → 腾讯 ifzq → 东方财富 fqt=1 顺序回退，单源完整返回；成交量单位手、成交额单位元；上证指数独立对比 |
+| 真实行情 | 8 支 A 股完整 320 根前复权 OHLCV 与最新交易日分时；日线按腾讯 proxy → 腾讯 web → 腾讯 ifzq → 新浪 raw+qfq.js → 东方财富 fqt=1 顺序回退，单源完整返回；成交量单位手、成交额单位元；上证指数独立对比 |
 | 指标与信号 | MA5/20/60、量 MA5/20、MACD(12,26,9)、Wilder RSI14、BOLL(20,2σ)；先以完整历史预热再截取显示窗口；识别异常量、涨停与跌停 |
 | 交互看板 | Lightweight Charts 5.4.0；日K + 独立成交量 + MACD/RSI 副窗格，分时价格/累计均价/量柱，个股/指数归一化对比；十字光标、缩放、指标开关与文本数据表 |
 | 缓存与降级 | 日线/指数/资金 30 秒、分时 15 秒内存 TTL，5 秒失败负缓存与单飞合并；指数和资金分别降级，不阻断主K线 |
 | 旧功能回归 | 原报价、历史、真实/演示隔离、自选、7 源情报、情感分析和数据中心接口保持独立；demo 不请求量化接口 |
-| 自动回归 | 根智能体独立执行最终 `npm test`：298 tests / 25 suites / 298 pass / 0 fail；记录见 [quant-full-tests.txt](evidence/quant-full-tests.txt) |
+| 自动回归 | 根智能体独立执行最终 `npm test`：322 tests / 26 suites / 322 pass / 0 fail；记录见 [quant-full-tests.txt](evidence/quant-full-tests.txt) |
 | 浏览器验收 | 23 张真实/边界截图；根智能体在最终重启服务上复核 1Y=252、RSI+BOLL、真实分时 09:30/均价、上证对比与相对收益，桌面无横向溢出，Console 0 错误 0 警告 |
 
 - 真实采集器复测：[quant-provider-smoke.json](evidence/quant-provider-smoke.json)，600519 日K 320 根、上证指数 320 根；分时累计量额和累计均价复算一致。
@@ -107,5 +107,6 @@
 - 独立审查修复：处理多源同时失败后的负缓存拒绝，避免未处理 Promise；服务端主动 AbortError 在客户端仍连接时返回 499；股票空 qfqday 不再冒充前复权；缺失来源时间不伪造 15:00；可见窗口无资金点时显示空态。对应回归均已通过。
 - 浏览器证据：[逐项走查与截图索引](evidence/quant-ui/README.md)、[结构化断言](evidence/quant-ui/browser-acceptance.json)、[根智能体最终复核](evidence/quant-root-browser.json)。移动 390px 无页面横向溢出；demo 不请求 `/api/quant`。
 - 独立审查复核：阻断/P1/P2 遗留均为 0；负缓存、AbortError、qfqday、资金空窗口和 asOf 修复均已定向复测。
-- 云端可用性修复：Render 上腾讯 proxy/web 日线均出现 HTTP 501 后，量化日线/指数与旧历史接口增加腾讯 ifzq 独立主机同源回退，并保留东方财富真实前复权末源。每次完整历史仅使用一个来源，不跨源拼接；腾讯 ifzq 已实测股票与指数均为 320 根。
-- 协作分工：quant-data、quant-core、quant-frontend 使用 opencode-go / deepseek-v4.1-flash / max；live-provider 只读独立审查；lead 负责契约、集成、数值复核、浏览器与云端最终验收。
+- 云端可用性修复：Render 上腾讯 proxy/web/ifzq 日线均出现 HTTP 501、东财网络不可达后，量化日线/指数与旧历史接口加入新浪真实日K：股票使用 qfq.js 因子执行 `OHLC=raw/factor`、volume 股/100转为手，指数 sh000001 直接保留OHLC并转换成交量；provider=sina、asOf=null。链末仍保留东方财富真实前复权源。每次完整历史仅使用一个来源，不跨源拼接；新浪乘法复权与腾讯加法复权在早期交易日存在口径差异，最近factor=1区间一致。
+- 新浪强制回退实网证据：[量化股票与指数](evidence/quant-sina-acceptance.json)、[旧历史接口](evidence/live-sina-acceptance.json)。前置源由测试注入 HTTP 503，随后真实请求新浪；两条链路均返回320根，量化股票/指数和旧 `{date,close}` 契约分别复核通过。
+- 协作分工：quant-data、quant-core、quant-frontend 使用 opencode-go / deepseek-v4.1-flash / max；live-provider 独立审查并实现旧历史新浪回退；lead 负责契约、集成、数值复核、浏览器与云端最终验收。

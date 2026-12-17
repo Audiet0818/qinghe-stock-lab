@@ -109,7 +109,7 @@ function featuresOf(mode: Mode) {
           no: '01',
           icon: InsightsRounded,
           title: '真实行情',
-          body: '真实模式通过后端 mode=live 读取 8 支 A 股（沪市、深市），报价来自腾讯财经，前复权日线由腾讯财经与东方财富提供；港美股只在演示模式出现。',
+          body: '真实模式通过后端 mode=live 读取 8 支 A 股（沪市、深市），报价来自腾讯财经，前复权日线由腾讯财经、新浪财经与东方财富提供；港美股只在演示模式出现。',
           tag: 'SH / SZ · A 股',
         }
       : {
@@ -144,7 +144,7 @@ function featuresOf(mode: Mode) {
 
 function stepsOf(mode: Mode) {
   if (mode === 'live') return [
-    { no: '1', title: '采集与清洗', body: '后端从腾讯财经批量采集报价，并接入腾讯财经与东方财富前复权日线，解码中文、换算单位，校验日期、去除重复与无效行。', code: 'Public market APIs → normalized rows' },
+    { no: '1', title: '采集与清洗', body: '后端从腾讯财经批量采集报价，并接入腾讯财经、新浪财经与东方财富日线，按各来源口径完成前复权、解码中文、换算单位，校验日期、去除重复与无效行。', code: 'Public market APIs → normalized rows' },
     { no: '2', title: '存储与调度', body: 'SQLite 保存报价、历史与任务。报价缓存 60 秒，日线缓存 6 小时；每 5 分钟采集，手动任务可刷新全部标的。', code: 'SQLite · TTL · collection jobs' },
     { no: '3', title: '量化与展示', body: '量化接口组合真实OHLCV、技术指标、上证指数对比和资金流；Lightweight Charts 负责K线、十字光标与缩放，原有情报和数据中心保持独立。', code: 'GET /api/quant/:symbol → Lightweight Charts' },
   ];

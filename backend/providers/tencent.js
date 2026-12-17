@@ -7,6 +7,10 @@
  *   日线  https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq
  *         JSON，data[code].qfqday 或 data[code].day 为
  *         [[date, open, close, high, low, volume(手)], ...]。
+ *   日线备用（腾讯 proxy/web/ifzq 均失败后整体切换，2026-12-17 实测）
+ *         https://money.finance.sina.com.cn/.../CN_MarketData.getKLineData?symbol=sh600519...
+ *         + https://finance.sina.com.cn/realstock/company/sh600519/qfq.js
+ *         复用 quant/sina.js 的前复权清洗，只按旧契约输出 [{date, close}]，不跨源拼接。
  *
  * 单位约定（对外统一）：
  *   volume   股   （源为手，×100）
@@ -16,6 +20,12 @@
  * 错误统一为 ProviderError（带 code），不向上抛 HTML/堆栈。
  */
 import { findStock, listStocks } from '../data/stocks.js';
+import {
+  SinaDataError,
+  buildSinaKlineUrl,
+  buildSinaQfqUrl,
+  parseSinaDailyPayload,
+} from '../quant/sina.js';
 
 const QUOTE_BASE = 'https://qt.gtimg.cn';
 const HISTORY_BASE = 'https://proxy.finance.qq.com';
@@ -25,6 +35,8 @@ const HISTORY_URLS = [
   'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get',
   'https://ifzq.gtimg.cn/appstock/app/fqkline/get',
 ];
+
+const SINA_REFERER = 'https://finance.sina.com.cn/';
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_RETRIES = 1;
@@ -274,6 +286,19 @@ export function parseHistoryPayload(payload, code) {
   return { history, asOf };
 }
 
+/** 新浪解析错误映射到旧 ProviderError 词表；ProviderError（HTTP/超时/取消/网络）原样保留。 */
+function mapSinaHistoryError(error) {
+  if (error instanceof ProviderError) return error;
+  if (error instanceof SinaDataError) {
+    if (error.code === 'SINA_BAD_RESPONSE') {
+      return new ProviderError('PROVIDER_BAD_RESPONSE', error.message, { cause: error });
+    }
+    // 空日线、缺因子导致无法生成前复权历史，均没有可用日线。
+    return new ProviderError('PROVIDER_EMPTY_HISTORY', error.message, { cause: error });
+  }
+  return new ProviderError('PROVIDER_BAD_RESPONSE', '新浪日线解析失败', { cause: error });
+}
+
 function resolveStock(symbol) {
   const normalized = typeof symbol === 'string' ? symbol.trim().toUpperCase() : '';
   return STOCK_BY_SYMBOL.get(normalized) ?? null;
@@ -297,7 +322,7 @@ export function createTencentProvider(options = {}) {
     throw new ProviderError('PROVIDER_FETCH_MISSING', '当前运行时没有可用的 fetch');
   }
 
-  async function request(url, { signal, encoding, accept } = {}) {
+  async function request(url, { signal, encoding, accept, referer } = {}) {
     if (signal?.aborted) {
       throw new ProviderError('PROVIDER_ABORTED', '请求已取消');
     }
@@ -316,7 +341,7 @@ export function createTencentProvider(options = {}) {
           signal: controller.signal,
           headers: {
             'User-Agent': USER_AGENT,
-            Referer: 'https://gu.qq.com/',
+            Referer: referer ?? 'https://gu.qq.com/',
             Accept: accept ?? '*/*',
           },
         });
@@ -399,13 +424,61 @@ export function createTencentProvider(options = {}) {
     return quote;
   }
 
+  /**
+   * 腾讯三源均失败后的整体新浪备用：原始日线 + qfq.js 并行，复用 quant/sina.js 清洗。
+   * 仍按旧历史契约只输出 [{date, close}]；asOf 恒为 null（新浪端点不提供行情时间）。
+   */
+  async function fetchSinaHistory(stock, code, signal) {
+    if (signal?.aborted) {
+      throw new ProviderError('PROVIDER_ABORTED', '请求已取消');
+    }
+    const controller = new AbortController();
+    const onAbort = () => controller.abort(signal?.reason);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) controller.abort(signal.reason);
+    try {
+      const [rawResult, qfqResult] = await Promise.all([
+        request(buildSinaKlineUrl(code), {
+          signal: controller.signal,
+          encoding: 'utf-8',
+          accept: 'application/json, text/plain, */*',
+          referer: SINA_REFERER,
+        }),
+        request(buildSinaQfqUrl(code), {
+          signal: controller.signal,
+          encoding: 'utf-8',
+          accept: '*/*',
+          referer: SINA_REFERER,
+        }),
+      ]);
+      let rawPayload;
+      try {
+        rawPayload = JSON.parse(rawResult.text);
+      } catch (error) {
+        throw new ProviderError('PROVIDER_BAD_RESPONSE', '新浪日线响应不是有效 JSON', { cause: error });
+      }
+      const { candles, asOf } = parseSinaDailyPayload(rawPayload, qfqResult.text, { index: false });
+      const history = candles.map(({ date, close }) => ({ date, close }));
+      if (history.length === 0) {
+        throw new ProviderError('PROVIDER_EMPTY_HISTORY', `${stock.symbol} 没有可用日线`);
+      }
+      return { history, asOf: asOf ?? null, provider: 'sina' };
+    } catch (error) {
+      if (signal?.aborted) {
+        throw new ProviderError('PROVIDER_ABORTED', '请求已取消', { cause: error });
+      }
+      throw mapSinaHistoryError(error);
+    } finally {
+      controller.abort();
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
   async function fetchHistory(symbol, { signal } = {}) {
     const stock = resolveStock(symbol);
     if (!stock) {
       throw new ProviderError('PROVIDER_UNKNOWN_SYMBOL', `不支持的股票代码：${String(symbol)}`);
     }
     const code = quoteKey(stock);
-    let lastError = null;
     for (const endpoint of HISTORY_URLS) {
       const url = `${endpoint}?param=${code},day,,,${HISTORY_BARS},qfq`;
       try {
@@ -426,10 +499,10 @@ export function createTencentProvider(options = {}) {
         return { history, asOf, provider: 'tencent' };
       } catch (error) {
         if (error?.code === 'PROVIDER_ABORTED') throw error;
-        lastError = error;
       }
     }
-    throw lastError ?? new ProviderError('PROVIDER_NETWORK_ERROR', '上游网络不可达');
+    // 腾讯三个历史端点均失败后才整体切换新浪；不跨源拼接，也不把新浪失败改写成成功。
+    return fetchSinaHistory(stock, code, signal);
   }
 
   return {

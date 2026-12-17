@@ -1,9 +1,11 @@
 /**
- * 量化数据 Provider 离线单测（shared task-17；task-25/task-27 起覆盖日线顺序回退）。
+ * 量化数据 Provider 离线单测（shared task-17；task-25/task-27/task-29 覆盖日线/指数顺序回退）。
  *
- * 全部通过注入 fetch 驱动，不访问网络。fixture 形状来自 2026-12-17 对腾讯与东财公开接口的实测：
+ * 全部通过注入 fetch 驱动，不访问网络。fixture 形状/数值来自 2026-12-17 对公开接口的实测：
  *   - 日线/指数：腾讯 proxy/web/ifzq 的 fqkline（股票 qfqday，指数只有 day 键），行 [date, open, close, high, low, volume(手)]。
- *   - 日线备用：东财 push2his kline，行 date,open,close,high,low,volume(手),...；fqt=1 前复权。
+ *   - 日线备用：新浪 raw 数组 [{day,open,high,low,close,volume(股)}] + qfq.js 因子 var xxx={data:[{d,f}]}；
+ *     provider 同源并行请求，股票 OHLC=raw/ffill(factor) 后 round2、指数 OHLC 原样保留，volume 均 /100=手（不取整）。
+ *   - 日线最后备用：东财 push2his kline，行 date,open,close,high,low,volume(手),...；fqt=1 前复权。
  *   - 分时：腾讯 minute/query，行 "HHmm price cumulativeVolume(手) cumulativeAmount(元)"。
  *   - 资金流：东财 fflow daykline，行 date + 5 个金额（元），缺失为 "-"。
  */
@@ -14,12 +16,15 @@ import providerDefault, {
   DAILY_BARS,
   QUANT_STOCKS,
   QuantProviderError,
+  SinaDataError,
   buildDailyUrl,
   buildDailyWebUrl,
   buildDailyIfzqUrl,
   buildEastmoneyDailyUrl,
   buildFundFlowUrl,
   buildIntradayUrl,
+  buildSinaKlineUrl,
+  buildSinaQfqUrl,
   createQuantProvider,
   eastmoneySecid,
   findQuantStock,
@@ -28,6 +33,9 @@ import providerDefault, {
   parseEastmoneyDailyPayload,
   parseFundFlowPayload,
   parseIntradayPayload,
+  parseSinaDailyPayload,
+  parseSinaKlinePayload,
+  parseSinaQfqFactors,
   parseTencentTimestamp,
   providerInfo,
   tencentCode,
@@ -83,6 +91,59 @@ function eastmoneyDailyPayload(klines, options = {}) {
   return { rc: 0, data };
 }
 
+/** 2026-12-17 实测 qfq.js 因子片段（真实日期/数值；响应原为日期降序，尾部带 base64 注释）。 */
+const SINA_FACTORS_600519 = [
+  ['2026-06-26', '1.0000000000000000'],
+  ['2025-12-19', '1.0236675985693000'],
+  ['2025-06-26', '1.0410970621031000'],
+  ['1900-01-01', '8.8825126710204000'],
+];
+const SINA_FACTORS_300750 = [
+  ['2026-08-10', '1.0000000000000000'],
+  ['2026-04-22', '1.0036256834493000'],
+  ['2025-08-20', '1.0193544524613000'],
+  ['1900-01-01', '1.9568463393274000'],
+];
+
+function sinaRaw(day, open, high, low, close, volume) {
+  return { day, open, high, low, close, volume };
+}
+
+/** 构造真实结构的 qfq.js 文本（var <code>qfq={total,data:[{d,f}]} + 尾注）。 */
+function sinaQfqText(factorPairs, variable = 'sh600519qfq') {
+  const data = factorPairs.map(([d, f]) => ({ d, f }));
+  return `var ${variable}=${JSON.stringify({ total: data.length, data })}\n/* base64 tail */`;
+}
+
+function sinaRawResponse(rows = SINA_STOCK_RAW) {
+  return jsonResponse(rows);
+}
+
+function sinaQfqResponse(factorPairs = SINA_FACTORS_600519, variable = 'sh600519qfq') {
+  return new Response(sinaQfqText(factorPairs, variable), {
+    status: 200,
+    headers: { 'content-type': 'application/x-javascript' },
+  });
+}
+
+/** 新浪真实原始日线样例（未复权；volume 单位股）：跨越 2025-12-19 除权日与 2026-06-26 因子归 1。 */
+const SINA_STOCK_RAW = [
+  sinaRaw('2025-12-18', '1433.500', '1438.880', '1426.110', '1431.000', '1782995'),
+  sinaRaw('2025-12-19', '1410.000', '1412.450', '1401.010', '1410.000', '2650868'),
+  sinaRaw('2026-06-26', '1199.000', '1199.000', '1168.100', '1168.630', '5006647'),
+];
+/** 对应新浪 qfq：除权日当天用新因子，OHLC /factor 后 round2，volume(股)/100=手（保留小数）。 */
+const SINA_STOCK_CANDLES = [
+  { date: '2025-12-18', open: 1376.91, high: 1382.08, low: 1369.81, close: 1374.51, volume: 17829.95 },
+  { date: '2025-12-19', open: 1377.4, high: 1379.79, low: 1368.62, close: 1377.4, volume: 26508.68 },
+  { date: '2026-06-26', open: 1199, high: 1199, low: 1168.1, close: 1168.63, volume: 50066.47 },
+];
+/** 新浪上证指数真实原始日线（未复权点位，volume 单位股）。 */
+const SINA_INDEX_RAW = [
+  sinaRaw('2025-08-21', '3770.676', '3787.981', '3757.992', '3771.099', '69155295900'),
+  sinaRaw('2025-08-22', '3772.277', '3825.759', '3772.277', '3825.759', '69813627700'),
+];
+
 /** 合法的 3 根日线（日期升序：2026-12-15 / 16 / 17）。 */
 const D1 = ['2026-12-15', '10.00', '10.50', '10.80', '9.90', '1000'];
 const D2 = ['2026-12-16', '10.50', '10.20', '10.60', '10.10', '1200'];
@@ -130,6 +191,15 @@ function assertProviderError(error, code, { retryable = false, status = null } =
   assert.equal(error.status, status);
   assert.equal(isQuantProviderError(error), true);
   return true;
+}
+
+function assertSinaError(fn, code) {
+  assert.throws(fn, (error) => {
+    assert.ok(error instanceof SinaDataError, '应为 SinaDataError，实际为 ' + (error && error.name));
+    assert.equal(error.name, 'SinaDataError');
+    assert.equal(error.code, code);
+    return true;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -186,7 +256,7 @@ describe('导出面与 A 股主数据', () => {
     assert.equal(eastmoneySecid(szseStock), '0.000001');
   });
 
-  it('URL builder 与实测上游 URL 完全一致（含腾讯 web/ifzq 与东财 fqt=1 备用源）', () => {
+  it('URL builder 与实测上游 URL 完全一致（含腾讯 web/ifzq、新浪 raw/qfq.js 与东财 fqt=1 备用源）', () => {
     assert.equal(
       buildDailyUrl('sh600519'),
       'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq',
@@ -212,6 +282,32 @@ describe('导出面与 A 股主数据', () => {
       'https://ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh000001,day,,,320,qfq',
     );
     assert.equal(new URL(buildDailyIfzqUrl('sz000001')).searchParams.get('param'), 'sz000001,day,,,320,qfq');
+    assert.equal(
+      buildSinaKlineUrl('sh600519'),
+      'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh600519&scale=240&ma=no&datalen=320',
+    );
+    assert.equal(
+      buildSinaKlineUrl('sz000001'),
+      'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sz000001&scale=240&ma=no&datalen=320',
+    );
+    assert.equal(
+      buildSinaKlineUrl('sh000001'),
+      'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh000001&scale=240&ma=no&datalen=320',
+    );
+    const sinaRawUrl = new URL(buildSinaKlineUrl('sh600519'));
+    assert.equal(sinaRawUrl.searchParams.get('symbol'), 'sh600519');
+    assert.equal(sinaRawUrl.searchParams.get('scale'), '240');
+    assert.equal(sinaRawUrl.searchParams.get('ma'), 'no');
+    assert.equal(sinaRawUrl.searchParams.get('datalen'), '320');
+    assert.equal(
+      buildSinaQfqUrl('sh600519'),
+      'https://finance.sina.com.cn/realstock/company/sh600519/qfq.js',
+    );
+    assert.equal(
+      buildSinaQfqUrl('sz300750'),
+      'https://finance.sina.com.cn/realstock/company/sz300750/qfq.js',
+    );
+    assert.equal(buildSinaQfqUrl('sh000001'), 'https://finance.sina.com.cn/realstock/company/sh000001/qfq.js');
     assert.equal(
       buildEastmoneyDailyUrl('1.600519'),
       'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.600519&ut=fa5fd1943c7b386f172d6893dbfba10b&klt=101&fqt=1&beg=20250801&end=20500101&lmt=320&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61',
@@ -568,6 +664,144 @@ describe('parseEastmoneyDailyPayload', () => {
   });
 });
 
+
+// ---------------------------------------------------------------------------
+// 新浪日线 helper（原始日线 / 前复权因子 / 同源换算）
+// ---------------------------------------------------------------------------
+
+describe('新浪日线 helper（原始日线、因子 ffill、指数不复权）', () => {
+  it('parseSinaKlinePayload 按日期升序去重、忽略非法行，保留原始未复权价与成交股数', () => {
+    const payload = [
+      sinaRaw('2026-12-16', '1521.110', '1528.850', '1503.880', '1514.020', '2820869'),
+      sinaRaw('2026-12-15', '1535.800', '1558.730', '1520.900', '1525.000', '3688737'),
+      sinaRaw('2026-12-15', '1535.800', '1558.730', '1520.900', '1526.000', '3700001'),
+      sinaRaw('2026-02-30', '1', '1', '1', '1', '1'),
+      sinaRaw('2026-12-14', '1', '2', '3', '1', '1'),
+      sinaRaw('2026-12-14', '1', '2', '1', '1', '-5'),
+      sinaRaw('2026-12-14', '1', '2', '1', '1', '-'),
+      null,
+      'not-a-row',
+      [],
+      sinaRaw('2026-12-14', '1', '2', '0.5', '1', '100'),
+    ];
+    assert.deepEqual(parseSinaKlinePayload(payload), [
+      { date: '2026-12-14', open: 1, high: 2, low: 0.5, close: 1, volumeShares: 100 },
+      { date: '2026-12-15', open: 1535.8, high: 1558.73, low: 1520.9, close: 1526, volumeShares: 3700001 },
+      { date: '2026-12-16', open: 1521.11, high: 1528.85, low: 1503.88, close: 1514.02, volumeShares: 2820869 },
+    ]);
+  });
+
+  it('parseSinaKlinePayload：非数组为 SINA_BAD_RESPONSE，空或全非法为 SINA_EMPTY_DATA', () => {
+    for (const payload of [null, 'not-array', {}, 123, { data: [] }]) {
+      assertSinaError(() => parseSinaKlinePayload(payload), 'SINA_BAD_RESPONSE');
+    }
+    for (const payload of [[], [{ day: '2026-12-15' }, sinaRaw('2026-02-30', '1', '1', '1', '1', '1')]]) {
+      assertSinaError(() => parseSinaKlinePayload(payload), 'SINA_EMPTY_DATA');
+    }
+  });
+
+  it('parseSinaQfqFactors 解析真实 var qfq.js 文本、重复日期后值覆盖并升序', () => {
+    assert.deepEqual(parseSinaQfqFactors(sinaQfqText(SINA_FACTORS_600519)), [
+      { date: '1900-01-01', factor: 8.8825126710204 },
+      { date: '2025-06-26', factor: 1.0410970621031 },
+      { date: '2025-12-19', factor: 1.0236675985693 },
+      { date: '2026-06-26', factor: 1 },
+    ]);
+    const deduped = parseSinaQfqFactors(sinaQfqText([
+      ['2026-01-02', '2'],
+      ['2025-12-19', '1.5'],
+      ['2025-12-19', '1.2'],
+    ], 'sz000001qfq'));
+    assert.deepEqual(deduped, [
+      { date: '2025-12-19', factor: 1.2 },
+      { date: '2026-01-02', factor: 2 },
+    ]);
+  });
+
+  it('parseSinaQfqFactors：空因子列表为 SINA_MISSING_FACTOR，坏声明/JSON/日期/因子为 SINA_BAD_RESPONSE', () => {
+    assertSinaError(() => parseSinaQfqFactors(''), 'SINA_BAD_RESPONSE');
+    assertSinaError(() => parseSinaQfqFactors('var sh600519qfq={"total":0,"data":[]}'), 'SINA_MISSING_FACTOR');
+    const badTexts = [
+      'not javascript',
+      'var = {"data":[{"d":"2026-06-26","f":"1"}]}',
+      'var 600519qfq={"data":[{"d":"2026-06-26","f":"1"}]}',
+      'var sh600519qfq={"data":"nope"}',
+      'var sh600519qfq={"data":[{"d":"2026-06-26"}]}',
+    ];
+    for (const text of badTexts) assertSinaError(() => parseSinaQfqFactors(text), 'SINA_BAD_RESPONSE');
+    const badRecords = [
+      [{ d: '2026-02-30', f: '1.0' }],
+      [{ d: '2026-06-26', f: '0' }],
+      [{ d: '2026-06-26', f: '-1' }],
+      [{ d: '2026-06-26', f: '-' }],
+      [{ d: '2026-06-26', f: '1.0' }, null],
+    ];
+    for (const records of badRecords) {
+      assertSinaError(() => parseSinaQfqFactors(sinaQfqText(records.map((item) => [item?.d, item?.f]))), 'SINA_BAD_RESPONSE');
+    }
+  });
+
+  it('parseSinaDailyPayload 股票：真实除权边界按记录日 ffill，OHLC=raw/factor round2，volume/100 保留小数', () => {
+    const raw600519 = [
+      sinaRaw('2025-08-21', '1453.450', '1454.990', '1443.650', '1448.250', '3089057'),
+      sinaRaw('2025-08-22', '1448.880', '1464.000', '1444.770', '1463.950', '4497058'),
+      ...SINA_STOCK_RAW,
+    ];
+    const result = parseSinaDailyPayload(raw600519, sinaQfqText(SINA_FACTORS_600519));
+    assert.deepEqual(Object.keys(result).sort(), ['asOf', 'candles']);
+    assert.equal(result.asOf, null);
+    assert.deepEqual(result.candles, [
+      { date: '2025-08-21', open: 1396.08, high: 1397.55, low: 1386.66, close: 1391.08, volume: 30890.57 },
+      { date: '2025-08-22', open: 1391.69, high: 1406.21, low: 1387.74, close: 1406.16, volume: 44970.58 },
+      ...SINA_STOCK_CANDLES,
+    ]);
+
+    const raw300750 = [
+      sinaRaw('2026-04-21', '435.000', '450.130', '425.100', '447.600', '57774562'),
+      sinaRaw('2026-04-22', '441.010', '447.970', '433.130', '436.350', '46025432'),
+      sinaRaw('2026-08-07', '387.990', '388.880', '384.020', '388.070', '25519302'),
+      sinaRaw('2026-08-10', '385.610', '394.620', '384.630', '393.870', '23160930'),
+    ];
+    const result300750 = parseSinaDailyPayload(raw300750, sinaQfqText(SINA_FACTORS_300750, 'sz300750qfq'));
+    assert.equal(result300750.asOf, null);
+    assert.deepEqual(result300750.candles, [
+      { date: '2026-04-21', open: 426.74, high: 441.58, low: 417.03, close: 439.1, volume: 577745.62 },
+      { date: '2026-04-22', open: 439.42, high: 446.35, low: 431.57, close: 434.77, volume: 460254.32 },
+      { date: '2026-08-07', open: 386.59, high: 387.48, low: 382.63, close: 386.67, volume: 255193.02 },
+      { date: '2026-08-10', open: 385.61, high: 394.62, low: 384.63, close: 393.87, volume: 231609.3 },
+    ]);
+  });
+
+  it('parseSinaDailyPayload 指数：OHLC 原样保留（不复权）、不请求因子、volume/100 保留小数手', () => {
+    const raw = [
+      ...SINA_INDEX_RAW,
+      sinaRaw('2026-12-17', '3608.434', '3638.814', '3606.472', '3622.139', '10005'),
+    ];
+    const result = parseSinaDailyPayload(raw, null, { index: true });
+    assert.deepEqual(Object.keys(result).sort(), ['asOf', 'candles']);
+    assert.equal(result.asOf, null);
+    assert.deepEqual(result.candles, [
+      { date: '2025-08-21', open: 3770.676, high: 3787.981, low: 3757.992, close: 3771.099, volume: 691552959 },
+      { date: '2025-08-22', open: 3772.277, high: 3825.759, low: 3772.277, close: 3825.759, volume: 698136277 },
+      { date: '2026-12-17', open: 3608.434, high: 3638.814, low: 3606.472, close: 3622.139, volume: 100.05 },
+    ]);
+  });
+
+  it('parseSinaDailyPayload：缺失/坏因子不退回未复权，空 raw / 坏 raw 抛对应 SinaDataError', () => {
+    assertSinaError(
+      () => parseSinaDailyPayload(SINA_STOCK_RAW, 'var sh600519qfq={"total":0,"data":[]}'),
+      'SINA_MISSING_FACTOR',
+    );
+    assertSinaError(
+      () => parseSinaDailyPayload(SINA_STOCK_RAW, sinaQfqText([['2026-12-20', '1.0']])),
+      'SINA_MISSING_FACTOR',
+    );
+    assertSinaError(() => parseSinaDailyPayload(SINA_STOCK_RAW, 'garbage'), 'SINA_BAD_RESPONSE');
+    assertSinaError(() => parseSinaDailyPayload([], sinaQfqText(SINA_FACTORS_600519)), 'SINA_EMPTY_DATA');
+    assertSinaError(() => parseSinaDailyPayload({ not: 'array' }, sinaQfqText(SINA_FACTORS_600519)), 'SINA_BAD_RESPONSE');
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 分时解析
 // ---------------------------------------------------------------------------
@@ -841,7 +1075,7 @@ describe('createQuantProvider · 成功路径与 URL 映射', () => {
     assert.equal(Object.hasOwn(result, 'fetchedAt'), false);
   });
 
-  it('fetchBenchmark 固定 sh000001，day 回退，name 固定上证指数', async () => {
+  it('fetchBenchmark 固定 sh000001，day 回退，name 固定上证指数，adjustment=none', async () => {
     const payload = dailyPayload([D1, D2, D3], 'sh000001', {
       dayOnly: true,
       quote: qt({ 1: '上证指数', 30: '20261217091100' }),
@@ -851,10 +1085,11 @@ describe('createQuantProvider · 成功路径与 URL 映射', () => {
     const result = await provider.fetchBenchmark();
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, buildDailyUrl('sh000001'));
-    assert.deepEqual(Object.keys(result).sort(), ['asOf', 'candles', 'name', 'provider', 'symbol']);
+    assert.deepEqual(Object.keys(result).sort(), ['adjustment', 'asOf', 'candles', 'name', 'provider', 'symbol']);
     assert.equal(result.symbol, '000001');
     assert.equal(result.name, '上证指数');
     assert.equal(result.provider, 'tencent');
+    assert.equal(result.adjustment, 'none');
     assert.equal(result.asOf, '2026-12-17T09:11:00+08:00');
     assert.equal(result.candles.length, 3);
     assert.equal(Object.hasOwn(result, 'stock'), false);
@@ -871,6 +1106,7 @@ describe('createQuantProvider · 成功路径与 URL 映射', () => {
     const result = await provider.fetchBenchmark();
     assert.equal(calls.length, 1);
     assert.equal(result.symbol, '000001');
+    assert.equal(result.adjustment, 'none');
     assert.equal(result.candles.length, 3);
     assert.equal(result.candles[2].close, 10.9);
     assert.equal(result.asOf, '2026-12-17T09:11:00+08:00');
@@ -1194,10 +1430,10 @@ describe('createQuantProvider · 重试、超时与取消', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 日线/指数顺序回退：腾讯 proxy → 腾讯 web → 腾讯 ifzq → 东财（fqt=1）
+// 日线/指数顺序回退：腾讯 proxy → 腾讯 web → 腾讯 ifzq → 新浪（qfq.js）→ 东财（fqt=1）
 // ---------------------------------------------------------------------------
 
-describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → 腾讯 web → 腾讯 ifzq → 东财）', () => {
+describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → 腾讯 web → 腾讯 ifzq → 新浪 → 东财）', () => {
   /** 腾讯 web 备用源返回的不同于 proxy 的 2 根日线（用于确认结果来自备用源而非拼接）。 */
   const WEB_ROWS = [
     ['2026-12-15', '20.00', '20.50', '20.80', '19.90', '2000'],
@@ -1217,14 +1453,61 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
     '2026-12-14,100.00,101.00,102.00,99.00,-1,0,0,0,0,0',
     '2026-12-13,100.00,105.00,104.00,99.00,100,0,0,0,0,0',
   ];
+  const EM_CANDLES = [
+    { date: '2026-12-16', open: 100, high: 110, low: 99, close: 105.5, volume: 13000 },
+    { date: '2026-12-17', open: 105.5, high: 108, low: 104, close: 106, volume: 2222 },
+  ];
+  /** 新浪指数原始日线：OHLC 三点小数原样保留、不复权，volume(股)/100=手。 */
+  const SINA_INDEX_CANDLES = [
+    {
+      date: '2025-08-21',
+      open: 3770.676,
+      high: 3787.981,
+      low: 3757.992,
+      close: 3771.099,
+      volume: 691552959,
+    },
+    {
+      date: '2025-08-22',
+      open: 3772.277,
+      high: 3825.759,
+      low: 3772.277,
+      close: 3825.759,
+      volume: 698136277,
+    },
+  ];
   const DAILY_KEYS = ['adjustment', 'asOf', 'candles', 'provider', 'stock'];
-  const BENCHMARK_KEYS = ['asOf', 'candles', 'name', 'provider', 'symbol'];
-  const FOUR_URLS = [
+  const BENCHMARK_KEYS = ['adjustment', 'asOf', 'candles', 'name', 'provider', 'symbol'];
+
+  const STOCK_TENCENT_URLS = [
     buildDailyUrl('sh600519'),
     buildDailyWebUrl('sh600519'),
     buildDailyIfzqUrl('sh600519'),
-    buildEastmoneyDailyUrl('1.600519'),
   ];
+  const SINA_STOCK_URLS = [buildSinaKlineUrl('sh600519'), buildSinaQfqUrl('sh600519')];
+  /** 股票到新浪成功：腾讯三源 + 新浪同源两请求（raw、qfq.js）。 */
+  const STOCK_URLS_THROUGH_SINA = [...STOCK_TENCENT_URLS, ...SINA_STOCK_URLS];
+  /** 股票五源全链：再追加东财（共六次请求）。 */
+  const STOCK_ALL_URLS = [...STOCK_URLS_THROUGH_SINA, buildEastmoneyDailyUrl('1.600519')];
+
+  const BENCHMARK_TENCENT_URLS = [
+    buildDailyUrl('sh000001'),
+    buildDailyWebUrl('sh000001'),
+    buildDailyIfzqUrl('sh000001'),
+  ];
+  const SINA_INDEX_URL = buildSinaKlineUrl('sh000001');
+  /** 指数到新浪成功：腾讯三源 + 新浪仅原始日线一次。 */
+  const BENCHMARK_URLS_THROUGH_SINA = [...BENCHMARK_TENCENT_URLS, SINA_INDEX_URL];
+  /** 指数五源全链：再追加东财（共五次请求）。 */
+  const BENCHMARK_ALL_URLS = [...BENCHMARK_URLS_THROUGH_SINA, buildEastmoneyDailyUrl('1.000001')];
+
+  /** 固定的腾讯三源故障响应；新浪/东财的调用序号依次为 4（及 5）。 */
+  function tencentFailure(call) {
+    if (call === 1) return new Response('proxy unavailable', { status: 503 });
+    if (call === 2) return new Response('web unavailable', { status: 502 });
+    if (call === 3) return new Response('ifzq unavailable', { status: 500 });
+    return null;
+  }
 
   it('腾讯 proxy HTTP 501 立即回退腾讯 web（不重试同源），结果字段与来源正确', async () => {
     const { fetch, calls } = makeFetch((url, init, call) => {
@@ -1273,7 +1556,7 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
     }
   });
 
-  it('腾讯 proxy 与 web 均失败后回退 ifzq 独立主机：股票取非空 qfqday，不请求东财', async () => {
+  it('腾讯 proxy 与 web 均失败后回退 ifzq 独立主机：股票取非空 qfqday，不请求新浪/东财', async () => {
     const payload = dailyPayload(IFZQ_ROWS, 'sh600519', { quote: qt({ 30: '20261217104513' }) });
     payload.data.sh600519.day = [['2026-12-16', '99.00', '99.50', '99.80', '98.00', '100']];
     const { fetch, calls } = makeFetch((url, init, call) => {
@@ -1283,11 +1566,7 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
     });
     const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
     const result = await provider.fetchDaily('600519');
-    assert.deepEqual(calls.map((item) => item.url), [
-      buildDailyUrl('sh600519'),
-      buildDailyWebUrl('sh600519'),
-      buildDailyIfzqUrl('sh600519'),
-    ]);
+    assert.deepEqual(calls.map((item) => item.url), STOCK_TENCENT_URLS);
     assert.equal(calls[2].init.headers.Referer, 'https://gu.qq.com/');
     assert.deepEqual(Object.keys(result).sort(), DAILY_KEYS);
     assert.equal(result.provider, 'tencent');
@@ -1303,7 +1582,35 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
     assert.equal(Object.hasOwn(result, 'fetchedAt'), false);
   });
 
-  it('ifzq 网络错误/坏 JSON/业务码/缺或空 qfqday/全部非法行均立即回退东财，四源各一次', async () => {
+  it('腾讯三源均失败后回退新浪：股票 raw+qfq.js 同源换算，provider=sina/adjustment=qfq/asOf:null', async () => {
+    const { fetch, calls } = makeFetch((url, init, call) => {
+      if (call === 1) return new Response('bad gateway', { status: 503 });
+      if (call === 2) return new Response('bad gateway', { status: 502 });
+      if (call === 3) throw new TypeError('fetch failed');
+      if (call === 4) return sinaRawResponse();
+      if (call === 5) return sinaQfqResponse();
+      throw new Error('unexpected extra request');
+    });
+    const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
+    const result = await provider.fetchDaily('600519');
+    assert.deepEqual(calls.map((item) => item.url), STOCK_URLS_THROUGH_SINA);
+    for (const index of [3, 4]) {
+      assert.equal(calls[index].init.headers.Referer, 'https://finance.sina.com.cn/', '新浪请求 ' + (index + 1));
+      assert.equal(typeof calls[index].init.headers['User-Agent'], 'string');
+      assert.equal(calls[index].init.signal instanceof AbortSignal, true);
+    }
+    assert.deepEqual(Object.keys(result).sort(), DAILY_KEYS);
+    assert.equal(result.provider, 'sina');
+    assert.equal(result.adjustment, 'qfq');
+    assert.equal(result.asOf, null);
+    assert.equal(result.stock.symbol, '600519');
+    assert.deepEqual(result.candles, SINA_STOCK_CANDLES);
+    assert.equal(result.candles[0].close, 1374.51, '除权日按记录日新因子，未复权原价 raw=1431 不得直接泄露');
+    assert.equal(result.candles[0].volume, 17829.95, 'volume(股)/100=手，保留小数');
+    assert.equal(Object.hasOwn(result, 'fetchedAt'), false);
+  });
+
+  it('ifzq 网络错误/坏 JSON/业务码/缺或空 qfqday/全部非法行均立即回退新浪，不重试同源', async () => {
     const unadjusted = ['2026-12-16', '1448.88', '1463.95', '1464.00', '1444.77', '44971'];
     const scenarios = [
       ['网络错误', () => { throw new TypeError('fetch failed'); }],
@@ -1318,47 +1625,168 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
         if (call === 1) return new Response('bad gateway', { status: 503 });
         if (call === 2) return new Response('bad gateway', { status: 502 });
         if (call === 3) return thirdAttempt();
-        return jsonResponse(eastmoneyDailyPayload(EM_ROWS));
+        if (call === 4) return sinaRawResponse();
+        if (call === 5) return sinaQfqResponse();
+        throw new Error('unexpected extra request');
       });
       const provider = createQuantProvider({ fetch, retries: 3, timeoutMs: 1000 });
       const result = await provider.fetchDaily('600519');
-      assert.deepEqual(calls.map((item) => item.url), FOUR_URLS, label);
-      assert.equal(result.provider, 'eastmoney', label);
+      assert.deepEqual(calls.map((item) => item.url), STOCK_URLS_THROUGH_SINA, label);
+      assert.equal(result.provider, 'sina', label);
       assert.equal(result.adjustment, 'qfq', label);
       assert.equal(result.asOf, null, label);
-      assert.deepEqual(result.candles, [
-        { date: '2026-12-16', open: 100, high: 110, low: 99, close: 105.5, volume: 13000 },
-        { date: '2026-12-17', open: 105.5, high: 108, low: 104, close: 106, volume: 2222 },
-      ], label);
+      assert.deepEqual(result.candles, SINA_STOCK_CANDLES, label);
+      assert.equal(Object.hasOwn(result, 'fetchedAt'), false, label);
     }
   });
 
-  it('腾讯 proxy、web 与 ifzq 均失败后回退东财股票日线：fqt=1、单位手、asOf:null、provider=eastmoney', async () => {
+  it('新浪原始日线失败（HTTP/网络/坏 JSON/坏结构/空或全非法数据）→ 东财，仍每源一次', async () => {
+    const rawFailures = [
+      ['HTTP 503', () => new Response('sina raw unavailable', { status: 503 })],
+      ['网络错误', () => { throw new TypeError('fetch failed'); }],
+      ['坏 JSON', () => new Response('{broken', { status: 200 })],
+      ['响应结构非数组', () => jsonResponse({ data: [] })],
+      ['空数组', () => jsonResponse([])],
+      ['全部行非法', () => jsonResponse([
+        sinaRaw('2025-12-18', 'bad', '1438.88', '1426.11', '1431', '1782995'),
+        { day: '2025-12-19', open: '1410', high: '1412', low: '1401', close: '1410', volume: '-1' },
+      ])],
+    ];
+    for (const [label, rawAttempt] of rawFailures) {
+      const { fetch, calls } = makeFetch((url, init, call) => {
+        if (call === 1) return new Response('proxy', { status: 503 });
+        if (call === 2) return new Response('web', { status: 502 });
+        if (call === 3) return new Response('ifzq', { status: 500 });
+        if (call === 4) return rawAttempt();
+        if (call === 5) return sinaQfqResponse();
+        if (call === 6) return jsonResponse(eastmoneyDailyPayload(EM_ROWS));
+        throw new Error('unexpected extra request');
+      });
+      const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
+      const result = await provider.fetchDaily('600519');
+      assert.equal(calls.length, 6, label);
+      assert.deepEqual(calls.map((item) => item.url), STOCK_ALL_URLS, label);
+      assert.deepEqual(Object.keys(result).sort(), DAILY_KEYS, label);
+      assert.equal(result.provider, 'eastmoney', label);
+      assert.equal(result.adjustment, 'qfq', label);
+      assert.equal(result.asOf, null, label);
+      assert.deepEqual(result.candles, EM_CANDLES, label);
+    }
+  });
+
+  it('新浪 qfq.js 失败/缺因子/坏因子/坏文本 → 东财，不采用未复权 raw，仍每源一次', async () => {
+    const qfqFailures = [
+      ['HTTP 500', () => new Response('sina qfq unavailable', { status: 500 })],
+      ['网络错误', () => { throw new TypeError('fetch failed'); }],
+      ['响应不是 qfq.js 文本', () => new Response('not-qfq', { status: 200 })],
+      ['因子列表为空', () => sinaQfqResponse([])],
+      ['因子日期全部晚于日线（窗口无可用因子）', () => sinaQfqResponse([['2030-01-01', '1.0000000000000000']])],
+      ['因子值非法（0 非正）', () => sinaQfqResponse([['2025-06-26', '0'], ['2026-06-26', '1.0']])],
+    ];
+    for (const [label, qfqAttempt] of qfqFailures) {
+      const { fetch, calls } = makeFetch((url, init, call) => {
+        if (call === 1) return new Response('proxy', { status: 503 });
+        if (call === 2) return new Response('web', { status: 502 });
+        if (call === 3) return new Response('ifzq', { status: 500 });
+        if (call === 4) return sinaRawResponse();
+        if (call === 5) return qfqAttempt();
+        if (call === 6) return jsonResponse(eastmoneyDailyPayload(EM_ROWS));
+        throw new Error('unexpected extra request');
+      });
+      const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
+      const result = await provider.fetchDaily('600519');
+      assert.equal(calls.length, 6, label);
+      assert.deepEqual(calls.map((item) => item.url), STOCK_ALL_URLS, label);
+      assert.equal(result.provider, 'eastmoney', label);
+      assert.equal(result.adjustment, 'qfq', label);
+      assert.equal(result.asOf, null, label);
+      assert.deepEqual(result.candles, EM_CANDLES, label);
+      assert.equal(result.candles[0].close, 105.5, label + '：不能退回新浪未复权 raw');
+    }
+  });
+
+  it('新浪股票原始日线失败时立即取消在途 qfq.js 兄弟请求，再回退东财', async () => {
+    let qfqAborted = false;
+    const { fetch, calls } = makeFetch((url, init, call) => {
+      if (call === 1) return new Response('proxy', { status: 503 });
+      if (call === 2) return new Response('web', { status: 502 });
+      if (call === 3) return new Response('ifzq', { status: 500 });
+      if (call === 4) return new Response('sina raw down', { status: 503 });
+      if (call === 5) {
+        return new Promise((resolve, reject) => {
+          init.signal.addEventListener('abort', () => {
+            qfqAborted = true;
+            reject(init.signal.reason ?? new Error('aborted'));
+          }, { once: true });
+        });
+      }
+      return jsonResponse(eastmoneyDailyPayload(EM_ROWS));
+    });
+    const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 500 });
+    const result = await provider.fetchDaily('600519');
+    assert.equal(result.provider, 'eastmoney');
+    assert.equal(qfqAborted, true, 'qfq.js 兄弟请求应被 abort，而不是继续占用预算');
+    assert.equal(calls.length, 6);
+    assert.deepEqual(calls.map((item) => item.url), STOCK_ALL_URLS);
+    assert.equal(calls[4].init.signal.aborted, true);
+    assert.equal(isQuantProviderError(calls[4].init.signal.reason), true);
+    assert.deepEqual(result.candles, EM_CANDLES);
+  });
+
+  it('新浪股票 qfq.js 失败时立即取消在途原始日线兄弟请求，再回退东财', async () => {
+    let rawAborted = false;
+    const { fetch, calls } = makeFetch((url, init, call) => {
+      if (call === 1) return new Response('proxy', { status: 503 });
+      if (call === 2) return new Response('web', { status: 502 });
+      if (call === 3) return new Response('ifzq', { status: 500 });
+      if (call === 4) {
+        return new Promise((resolve, reject) => {
+          init.signal.addEventListener('abort', () => {
+            rawAborted = true;
+            reject(init.signal.reason ?? new Error('aborted'));
+          }, { once: true });
+        });
+      }
+      if (call === 5) return new Response('sina qfq down', { status: 500 });
+      return jsonResponse(eastmoneyDailyPayload(EM_ROWS));
+    });
+    const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 500 });
+    const result = await provider.fetchDaily('600519');
+    assert.equal(result.provider, 'eastmoney');
+    assert.equal(rawAborted, true, '原始日线兄弟请求应被 abort，而不是等到耗尽预算');
+    assert.equal(calls.length, 6);
+    assert.deepEqual(calls.map((item) => item.url), STOCK_ALL_URLS);
+    assert.equal(calls[3].init.signal.aborted, true);
+    assert.equal(isQuantProviderError(calls[3].init.signal.reason), true);
+    assert.deepEqual(result.candles, EM_CANDLES);
+  });
+
+  it('腾讯三源与新浪均失败后回退东财股票日线：fqt=1、单位手、asOf:null、provider=eastmoney', async () => {
     const { fetch, calls } = makeFetch((url, init, call) => {
       if (call === 1) return new Response('bad gateway', { status: 501 });
       if (call === 2) return new Response('server error', { status: 500 });
       if (call === 3) return new Response('bad gateway', { status: 503 });
+      if (call === 4) return new Response('sina raw down', { status: 503 });
+      if (call === 5) return new Response('sina qfq down', { status: 500 });
       return jsonResponse(eastmoneyDailyPayload(EM_ROWS));
     });
     const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
     const result = await provider.fetchDaily('600519');
-    assert.deepEqual(calls.map((item) => item.url), FOUR_URLS);
-    const emUrl = new URL(calls[3].url);
+    assert.equal(calls.length, 6);
+    assert.deepEqual(calls.map((item) => item.url), STOCK_ALL_URLS);
+    const emUrl = new URL(calls[5].url);
     assert.equal(emUrl.searchParams.get('secid'), '1.600519');
     assert.equal(emUrl.searchParams.get('fqt'), '1');
     assert.equal(emUrl.searchParams.get('klt'), '101');
     assert.equal(emUrl.searchParams.get('lmt'), '320');
     assert.equal(emUrl.searchParams.get('beg'), '20250801');
-    assert.match(calls[3].init.headers.Referer, /eastmoney\.com/);
+    assert.equal(calls[5].init.headers.Referer.includes('eastmoney.com'), true);
     assert.deepEqual(Object.keys(result).sort(), DAILY_KEYS);
     assert.equal(result.provider, 'eastmoney');
     assert.equal(result.adjustment, 'qfq');
     assert.equal(result.asOf, null);
     assert.equal(result.stock.symbol, '600519');
-    assert.deepEqual(result.candles, [
-      { date: '2026-12-16', open: 100, high: 110, low: 99, close: 105.5, volume: 13000 },
-      { date: '2026-12-17', open: 105.5, high: 108, low: 104, close: 106, volume: 2222 },
-    ]);
+    assert.deepEqual(result.candles, EM_CANDLES);
     assert.equal(Object.hasOwn(result.candles[0], 'amount'), false);
   });
 
@@ -1381,12 +1809,30 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
     });
     const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
     const result = await provider.fetchDaily('600519');
-    assert.deepEqual(calls.map((item) => item.url), FOUR_URLS.slice(0, 3));
+    assert.deepEqual(calls.map((item) => item.url), STOCK_TENCENT_URLS);
     assert.equal(result.provider, 'tencent');
     assert.equal(result.candles.length, 1);
     assert.deepEqual(result.candles[0], {
       date: '2026-12-14', open: 30, high: 30.8, low: 29.9, close: 30.5, volume: 3000,
     });
+  });
+
+  it('新浪成功时只返回该源较短数据，不补齐/拼接，也不请求东财', async () => {
+    const { fetch, calls } = makeFetch((url, init, call) => {
+      if (call === 1) return new Response('proxy', { status: 503 });
+      if (call === 2) return new Response('web', { status: 502 });
+      if (call === 3) return new Response('ifzq', { status: 500 });
+      if (call === 4) return sinaRawResponse([SINA_STOCK_RAW[0]]);
+      if (call === 5) return sinaQfqResponse();
+      throw new Error('unexpected extra request');
+    });
+    const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
+    const result = await provider.fetchDaily('600519');
+    assert.deepEqual(calls.map((item) => item.url), STOCK_URLS_THROUGH_SINA);
+    assert.equal(result.provider, 'sina');
+    assert.equal(result.candles.length, 1);
+    assert.deepEqual(result.candles[0], SINA_STOCK_CANDLES[0]);
+    assert.equal(result.candles[0].close, 1374.51);
   });
 
   it('fetchBenchmark：腾讯 proxy 失败后回退腾讯 web，代码/名称固定且 asOf 来自真实时间戳', async () => {
@@ -1407,6 +1853,7 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
     assert.equal(result.symbol, '000001');
     assert.equal(result.name, '上证指数');
     assert.equal(result.provider, 'tencent');
+    assert.equal(result.adjustment, 'none');
     assert.equal(result.asOf, '2026-12-17T10:05:00+08:00');
     assert.equal(result.candles.length, 2);
     assert.deepEqual(result.candles[1], {
@@ -1432,15 +1879,12 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
     });
     const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
     const result = await provider.fetchBenchmark();
-    assert.deepEqual(calls.map((item) => item.url), [
-      buildDailyUrl('sh000001'),
-      buildDailyWebUrl('sh000001'),
-      buildDailyIfzqUrl('sh000001'),
-    ]);
+    assert.deepEqual(calls.map((item) => item.url), BENCHMARK_TENCENT_URLS);
     assert.deepEqual(Object.keys(result).sort(), BENCHMARK_KEYS);
     assert.equal(result.symbol, '000001');
     assert.equal(result.name, '上证指数');
     assert.equal(result.provider, 'tencent');
+    assert.equal(result.adjustment, 'none');
     assert.equal(result.asOf, '2026-12-17T10:45:15+08:00');
     assert.deepEqual(result.candles, [
       { date: '2026-12-16', open: 3608.43, high: 3638.81, low: 3606.47, close: 3622.14, volume: 413067795 },
@@ -1448,60 +1892,127 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
     ]);
   });
 
-  it('fetchBenchmark：腾讯三源均失败后回退东财指数 secid=1.000001，返回 provider=eastmoney/asOf:null', async () => {
+  it('fetchBenchmark：腾讯三源均失败后回退新浪指数，只请求原始日线一次，OHLC 不复权、volume/100', async () => {
+    const { fetch, calls } = makeFetch((url, init, call) => {
+      if (call === 1) return new Response('proxy', { status: 503 });
+      if (call === 2) return new Response('web', { status: 502 });
+      if (call === 3) return new Response('ifzq', { status: 500 });
+      if (call === 4) return jsonResponse(SINA_INDEX_RAW);
+      throw new Error('unexpected extra request');
+    });
+    const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
+    const result = await provider.fetchBenchmark();
+    assert.deepEqual(calls.map((item) => item.url), BENCHMARK_URLS_THROUGH_SINA);
+    assert.equal(calls[3].url, SINA_INDEX_URL);
+    assert.equal(calls.some((item) => item.url === buildSinaQfqUrl('sh000001')), false, '指数不得请求 qfq.js');
+    assert.equal(calls[3].init.headers.Referer, 'https://finance.sina.com.cn/');
+    assert.deepEqual(Object.keys(result).sort(), BENCHMARK_KEYS);
+    assert.equal(result.symbol, '000001');
+    assert.equal(result.name, '上证指数');
+    assert.equal(result.provider, 'sina');
+    assert.equal(result.adjustment, 'none');
+    assert.equal(result.asOf, null);
+    assert.deepEqual(result.candles, SINA_INDEX_CANDLES);
+    assert.equal(result.candles[0].open, 3770.676, '指数原始三位小数 OHLC 原样保留，不除以因子、不 round2');
+    assert.equal(result.candles[0].volume, 691552959, '指数 volume(股)/100=手');
+    assert.equal(Object.hasOwn(result, 'stock'), false);
+    assert.equal(Object.hasOwn(result, 'fetchedAt'), false);
+  });
+
+  it('fetchBenchmark：新浪指数 HTTP/网络/坏 JSON/空或非法数据均回退东财 secid=1.000001、fqt=1', async () => {
     const emRows = [
       '2026-12-17,3622.14,3630.00,3640.00,3610.00,98765432,0,0,0,0,0',
       '2026-12-16,3608.43,3622.14,3638.81,3606.47,413067795,0,0,0,0,0',
     ];
+    const scenarios = [
+      ['HTTP 500', () => new Response('sina index down', { status: 500 })],
+      ['网络错误', () => { throw new TypeError('fetch failed'); }],
+      ['坏 JSON', () => new Response('{oops', { status: 200 })],
+      ['非数组结构', () => jsonResponse({ data: [] })],
+      ['空数组', () => jsonResponse([])],
+      ['全部行非法', () => jsonResponse([sinaRaw('2025-08-21', 'bad', '3787.981', '3757.992', '3771.099', '1')])],
+    ];
+    for (const [label, fourthAttempt] of scenarios) {
+      const { fetch, calls } = makeFetch((url, init, call) => {
+        if (call === 1) return new Response('bad gateway', { status: 503 });
+        if (call === 2) return new Response('bad gateway', { status: 502 });
+        if (call === 3) return new Response('server error', { status: 500 });
+        if (call === 4) return fourthAttempt();
+        if (call === 5) return jsonResponse(eastmoneyDailyPayload(emRows, { code: '000001', market: 1, name: '上证指数' }));
+        throw new Error('unexpected extra request');
+      });
+      const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
+      const result = await provider.fetchBenchmark();
+      assert.equal(calls.length, 5, label);
+      assert.deepEqual(calls.map((item) => item.url), BENCHMARK_ALL_URLS, label);
+      assert.equal(calls[3].url, SINA_INDEX_URL, label);
+      assert.equal(calls.some((item) => item.url.includes('qfq.js')), false, label);
+      const emUrl = new URL(calls[4].url);
+      assert.equal(emUrl.searchParams.get('secid'), '1.000001', label);
+      assert.equal(emUrl.searchParams.get('fqt'), '1', label);
+      assert.deepEqual(Object.keys(result).sort(), BENCHMARK_KEYS, label);
+      assert.equal(result.symbol, '000001', label);
+      assert.equal(result.name, '上证指数', label);
+      assert.equal(result.provider, 'eastmoney', label);
+      assert.equal(result.adjustment, 'none', label);
+      assert.equal(result.asOf, null, label);
+      assert.deepEqual(result.candles, [
+        { date: '2026-12-16', open: 3608.43, high: 3638.81, low: 3606.47, close: 3622.14, volume: 413067795 },
+        { date: '2026-12-17', open: 3622.14, high: 3640, low: 3610, close: 3630, volume: 98765432 },
+      ], label);
+    }
+  });
+
+  it('fetchBenchmark：新浪指数仅返回 1 根时照实返回，不用其它源补齐或拼接', async () => {
     const { fetch, calls } = makeFetch((url, init, call) => {
-      if (call === 1) return new Response('bad gateway', { status: 502 });
-      if (call === 2) throw new TypeError('fetch failed');
-      if (call === 3) return new Response('{broken', { status: 200 });
-      return jsonResponse(eastmoneyDailyPayload(emRows, { code: '000001', market: 1, name: '上证指数' }));
+      if (call === 1) return new Response('proxy', { status: 503 });
+      if (call === 2) return new Response('web', { status: 502 });
+      if (call === 3) return new Response('ifzq', { status: 500 });
+      return jsonResponse([SINA_INDEX_RAW[0]]);
     });
     const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
     const result = await provider.fetchBenchmark();
-    assert.deepEqual(calls.map((item) => item.url), [
-      buildDailyUrl('sh000001'),
-      buildDailyWebUrl('sh000001'),
-      buildDailyIfzqUrl('sh000001'),
-      buildEastmoneyDailyUrl('1.000001'),
-    ]);
-    assert.equal(calls[3].url, buildEastmoneyDailyUrl('1.000001'));
-    assert.equal(new URL(calls[3].url).searchParams.get('secid'), '1.000001');
-    assert.equal(new URL(calls[3].url).searchParams.get('fqt'), '1');
-    assert.deepEqual(Object.keys(result).sort(), BENCHMARK_KEYS);
-    assert.equal(result.symbol, '000001');
-    assert.equal(result.name, '上证指数');
-    assert.equal(result.provider, 'eastmoney');
-    assert.equal(result.asOf, null);
-    assert.equal(result.candles.length, 2);
-    assert.deepEqual(result.candles[0], {
-      date: '2026-12-16',
-      open: 3608.43,
-      high: 3638.81,
-      low: 3606.47,
-      close: 3622.14,
-      volume: 413067795,
-    });
+    assert.deepEqual(calls.map((item) => item.url), BENCHMARK_URLS_THROUGH_SINA);
+    assert.equal(result.provider, 'sina');
+    assert.equal(result.adjustment, 'none');
+    assert.equal(result.candles.length, 1);
+    assert.deepEqual(result.candles[0], SINA_INDEX_CANDLES[0]);
   });
 
-  it('四源全败：每源仅尝试一次（retries 不放大日线请求），最终抛最后源错误', async () => {
+  it('五源全败（股票五源六请求）：每源仅尝试一次、retries 不放大，最终抛最后源东财错误', async () => {
     const { fetch, calls } = makeFetch((url, init, call) => {
       if (call === 1) return new Response('first', { status: 503 });
       if (call === 2) return new Response('second', { status: 404 });
       if (call === 3) return new Response('third', { status: 502 });
-      return new Response('fourth', { status: 500 });
+      if (call === 4) return new Response('sina raw', { status: 503 });
+      if (call === 5) return new Response('sina qfq', { status: 403 });
+      return new Response('eastmoney', { status: 500 });
     });
     const provider = createQuantProvider({ fetch, retries: 3, timeoutMs: 1000 });
     await assert.rejects(provider.fetchDaily('600519'), (error) =>
       assertProviderError(error, 'PROVIDER_HTTP_ERROR', { retryable: true, status: 500 }),
     );
-    assert.equal(calls.length, 4);
-    assert.deepEqual(calls.map((item) => item.url), FOUR_URLS);
+    assert.equal(calls.length, 6);
+    assert.deepEqual(calls.map((item) => item.url), STOCK_ALL_URLS);
   });
 
-  it('东财最终备用源空数据/坏 JSON/业务码异常时抛最后源错误，不重试整条链', async () => {
+  it('fetchBenchmark 五源全败：新浪只请求原始日线一次、retries 不放大，最终抛东财 429 错误', async () => {
+    const { fetch, calls } = makeFetch((url, init, call) => {
+      if (call === 1) return new Response('first', { status: 503 });
+      if (call === 2) return new Response('second', { status: 404 });
+      if (call === 3) return new Response('third', { status: 502 });
+      if (call === 4) return new Response('sina index', { status: 503 });
+      return new Response('eastmoney rate limited', { status: 429 });
+    });
+    const provider = createQuantProvider({ fetch, retries: 3, timeoutMs: 1000 });
+    await assert.rejects(provider.fetchBenchmark(), (error) =>
+      assertProviderError(error, 'PROVIDER_HTTP_ERROR', { retryable: true, status: 429 }),
+    );
+    assert.equal(calls.length, 5);
+    assert.deepEqual(calls.map((item) => item.url), BENCHMARK_ALL_URLS);
+  });
+
+  it('东财最终备用源空数据/坏 JSON/业务码异常时抛最后源错误，不重试整条链（股票六请求）', async () => {
     const cases = [
       ['klines 为空', () => jsonResponse(eastmoneyDailyPayload([])), 'PROVIDER_EMPTY_DATA'],
       ['坏 JSON', () => new Response('{oops', { status: 200 }), 'PROVIDER_BAD_RESPONSE'],
@@ -1512,6 +2023,8 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
         if (call === 1) return new Response('first', { status: 503 });
         if (call === 2) return new Response('second', { status: 500 });
         if (call === 3) return new Response('third', { status: 502 });
+        if (call === 4) return new Response('sina raw', { status: 503 });
+        if (call === 5) return new Response('sina qfq', { status: 500 });
         return fourthAttempt();
       });
       const provider = createQuantProvider({ fetch, retries: 2, timeoutMs: 1000 });
@@ -1523,23 +2036,39 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
         },
         label,
       );
-      assert.equal(calls.length, 4, label);
-      assert.deepEqual(calls.map((item) => item.url), FOUR_URLS, label);
+      assert.equal(calls.length, 6, label);
+      assert.deepEqual(calls.map((item) => item.url), STOCK_ALL_URLS, label);
     }
   });
 
-  it('四源全部挂起时受 timeoutMs 总预算约束，不按每源超时×重试累加', async () => {
+  it('股票五源全部挂起时受 timeoutMs 总预算约束，不按每源超时×重试累加（六次请求）', async () => {
     const { fetch, calls } = makeFetch(() => new Promise(() => {}));
-    const provider = createQuantProvider({ fetch, timeoutMs: 90, retries: 2 });
+    const provider = createQuantProvider({ fetch, timeoutMs: 240, retries: 2 });
     const started = Date.now();
     await assert.rejects(provider.fetchDaily('600519'), (error) =>
       assertProviderError(error, 'PROVIDER_TIMEOUT', { retryable: true }),
     );
     const elapsed = Date.now() - started;
-    assert.equal(calls.length, 4);
-    assert.deepEqual(calls.map((item) => item.url), FOUR_URLS);
-    assert.ok(elapsed >= 60, 'elapsed ' + elapsed + 'ms should use the chain budget');
-    assert.ok(elapsed < 500, 'elapsed ' + elapsed + 'ms should stay within total timeout budget');
+    assert.equal(calls.length, 6, '实际请求: ' + calls.map((item) => item.url).join(' | '));
+    assert.deepEqual(calls.map((item) => item.url), STOCK_ALL_URLS);
+    assert.equal(calls[3].init.signal.aborted, true);
+    assert.equal(calls[4].init.signal.aborted, true);
+    assert.ok(elapsed >= 160, 'elapsed ' + elapsed + 'ms should use the chain budget');
+    assert.ok(elapsed < 1200, 'elapsed ' + elapsed + 'ms should stay within total timeout budget');
+  });
+
+  it('fetchBenchmark 五源全部挂起时同样受 timeoutMs 总预算约束（五次请求）', async () => {
+    const { fetch, calls } = makeFetch(() => new Promise(() => {}));
+    const provider = createQuantProvider({ fetch, timeoutMs: 240, retries: 2 });
+    const started = Date.now();
+    await assert.rejects(provider.fetchBenchmark(), (error) =>
+      assertProviderError(error, 'PROVIDER_TIMEOUT', { retryable: true }),
+    );
+    const elapsed = Date.now() - started;
+    assert.equal(calls.length, 5, '实际请求: ' + calls.map((item) => item.url).join(' | '));
+    assert.deepEqual(calls.map((item) => item.url), BENCHMARK_ALL_URLS);
+    assert.ok(elapsed >= 160, 'elapsed ' + elapsed + 'ms should use the chain budget');
+    assert.ok(elapsed < 1200, 'elapsed ' + elapsed + 'ms should stay within total timeout budget');
   });
 
   it('腾讯 proxy 超时后仍回退腾讯 web 成功，且不重试挂起的 proxy', async () => {
@@ -1555,11 +2084,11 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
     assert.equal(result.provider, 'tencent');
     assert.equal(result.candles.length, 2);
     assert.equal(result.candles[0].close, 20.5);
-    assert.ok(elapsed >= 25, 'elapsed ' + elapsed + 'ms should wait for the proxy timeout slice');
+    assert.ok(elapsed >= 10, 'elapsed ' + elapsed + 'ms should wait for the proxy timeout slice');
     assert.ok(elapsed < 1000, 'elapsed ' + elapsed + 'ms should return promptly via web');
   });
 
-  it('外部 Abort 在第二源时立即终止回退链：不再请求 ifzq/东财、不重试，cause 保留取消原因', async () => {
+  it('外部 Abort 在第二源时立即终止回退链：不再请求 ifzq/新浪/东财、不重试，cause 保留取消原因', async () => {
     const controller = new AbortController();
     const reason = new Error('user cancel');
     const { fetch, calls } = makeFetch((url, init, call) => {
@@ -1582,7 +2111,7 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
     assert.equal(calls[1].init.signal.reason, reason);
   });
 
-  it('外部 Abort 在第三源 ifzq 时立即终止回退链：不请求东财、不重试，cause 保留取消原因', async () => {
+  it('外部 Abort 在第三源 ifzq 时立即终止回退链：不请求新浪/东财、不重试，cause 保留取消原因', async () => {
     const controller = new AbortController();
     const reason = new Error('user cancel');
     const { fetch, calls } = makeFetch((url, init, call) => {
@@ -1601,8 +2130,70 @@ describe('createQuantProvider · 日线/指数顺序回退（腾讯 proxy → �
       return true;
     });
     assert.equal(calls.length, 3);
-    assert.deepEqual(calls.map((item) => item.url), FOUR_URLS.slice(0, 3));
+    assert.deepEqual(calls.map((item) => item.url), STOCK_TENCENT_URLS);
     assert.equal(calls[2].init.signal.aborted, true);
     assert.equal(calls[2].init.signal.reason, reason);
+  });
+
+  it('外部 Abort 在第四源新浪股票两请求期间立即终止：两个请求 signal 均中止，不请求东财、不重试', async () => {
+    const controller = new AbortController();
+    const reason = new Error('user cancel sina');
+    const abortedCalls = [];
+    const { fetch, calls } = makeFetch((url, init, call) => {
+      if (call === 1) return new Response('bad gateway', { status: 503 });
+      if (call === 2) return new Response('bad gateway', { status: 502 });
+      if (call === 3) return new Response('server error', { status: 500 });
+      if (call === 4 || call === 5) {
+        return new Promise((resolve, reject) => {
+          init.signal.addEventListener('abort', () => {
+            abortedCalls.push(call);
+            reject(init.signal.reason ?? new Error('aborted'));
+          }, { once: true });
+        });
+      }
+      throw new Error('unexpected extra request');
+    });
+    const provider = createQuantProvider({ fetch, timeoutMs: 1000, retries: 2 });
+    const pending = provider.fetchDaily('600519', { signal: controller.signal });
+    setTimeout(() => controller.abort(reason), 15);
+    await assert.rejects(pending, (error) => {
+      assertProviderError(error, 'PROVIDER_ABORTED');
+      assert.equal(error.cause, reason);
+      return true;
+    });
+    assert.equal(calls.length, 5, '实际请求: ' + calls.map((item) => item.url).join(' | '));
+    assert.deepEqual(calls.map((item) => item.url), STOCK_URLS_THROUGH_SINA);
+    assert.deepEqual(abortedCalls.sort(), [4, 5], '新浪 raw 与 qfq.js 两请求都应被取消');
+    for (const index of [3, 4]) {
+      assert.equal(calls[index].init.signal.aborted, true, '新浪请求 ' + (index + 1));
+      assert.equal(calls[index].init.signal.reason, reason, '新浪请求 ' + (index + 1));
+    }
+  });
+
+  it('外部 Abort 在第五源东财时立即终止回退链：不重试、cause 保留取消原因', async () => {
+    const controller = new AbortController();
+    const reason = new Error('user cancel eastmoney');
+    const { fetch, calls } = makeFetch((url, init, call) => {
+      if (call === 1) return new Response('proxy', { status: 503 });
+      if (call === 2) return new Response('web', { status: 502 });
+      if (call === 3) return new Response('ifzq', { status: 500 });
+      if (call === 4) return new Response('sina raw', { status: 503 });
+      if (call === 5) return new Response('sina qfq', { status: 500 });
+      return new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason ?? new Error('aborted')), { once: true });
+      });
+    });
+    const provider = createQuantProvider({ fetch, timeoutMs: 1000, retries: 2 });
+    const pending = provider.fetchDaily('600519', { signal: controller.signal });
+    setTimeout(() => controller.abort(reason), 15);
+    await assert.rejects(pending, (error) => {
+      assertProviderError(error, 'PROVIDER_ABORTED');
+      assert.equal(error.cause, reason);
+      return true;
+    });
+    assert.equal(calls.length, 6);
+    assert.deepEqual(calls.map((item) => item.url), STOCK_ALL_URLS);
+    assert.equal(calls[5].init.signal.aborted, true);
+    assert.equal(calls[5].init.signal.reason, reason);
   });
 });
