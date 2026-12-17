@@ -109,4 +109,6 @@
 - 独立审查复核：阻断/P1/P2 遗留均为 0；负缓存、AbortError、qfqday、资金空窗口和 asOf 修复均已定向复测。
 - 云端可用性修复：Render 上腾讯 proxy/web/ifzq 日线均出现 HTTP 501、东财网络不可达后，量化日线/指数与旧历史接口加入新浪真实日K：股票使用 qfq.js 因子执行 `OHLC=raw/factor`、volume 股/100转为手，指数 sh000001 直接保留OHLC并转换成交量；provider=sina、asOf=null。链末仍保留东方财富真实前复权源。每次完整历史仅使用一个来源，不跨源拼接；新浪乘法复权与腾讯加法复权在早期交易日存在口径差异，最近factor=1区间一致。
 - 新浪强制回退实网证据：[量化股票与指数](evidence/quant-sina-acceptance.json)、[旧历史接口](evidence/live-sina-acceptance.json)。前置源由测试注入 HTTP 503，随后真实请求新浪；两条链路均返回320根，量化股票/指数和旧 `{date,close}` 契约分别复核通过。
+- 最终云端发布：应用提交 `98df25c`，Render `dep-dchljbs0916s73dnfvhg` 已 live；[CI 49969541434](https://github.com/Audiet0818/qinghe-stock-lab/actions/runs/49969541434)通过。公网 [quant-acceptance.json](evidence/quant-acceptance.json) 为 passed=true，四区间5/22/66/252、252个指标点、分时与非法参数均通过；[final-cloud-smoke.json](evidence/final-cloud-smoke.json) 验证旧历史252/5与AAPL演示5点。本次云端实际命中腾讯，新浪回退由上述真实故障注入证据独立验证。
+- 公网浏览器最终复核：桌面1M=22并切换1Y=252；390px视口clientWidth=scrollWidth=380，无横向溢出；Console 0错误0警告。证据 [quant-public-browser.json](evidence/quant-public-browser.json)、[桌面截图](evidence/quant-public-final-desktop.png)、[手机截图](evidence/quant-public-final-mobile.png)。
 - 协作分工：quant-data、quant-core、quant-frontend 使用 opencode-go / deepseek-v4.1-flash / max；live-provider 独立审查并实现旧历史新浪回退；lead 负责契约、集成、数值复核、浏览器与云端最终验收。

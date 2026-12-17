@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "baseUrl": "https://qinghe-stock-lab.onrender.com",
+  "startedAt": "2026-12-17T03:43:13.278Z",
+  "finishedAt": "2026-12-17T03:43:15.051Z",
+  "health": "ok",
+  "legacyLive": {
+    "provider": "tencent",
+    "bars1Y": 252,
+    "bars1W": 5,
+    "last": {
+      "date": "2026-12-17",
+      "close": 1515.26
+    },
+    "asOf": "2026-12-17T11:41:25+08:00"
+  },
+  "demo": {
+    "symbol": "AAPL",
+    "bars1W": 5,
+    "provider": "mock"
+  }
+}

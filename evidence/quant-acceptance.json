@@ -1,8 +1,8 @@
 {
   "passed": true,
-  "baseUrl": "http://127.0.0.1:8787",
-  "startedAt": "2026-12-17T03:32:05.117Z",
-  "finishedAt": "2026-12-17T03:32:05.636Z",
+  "baseUrl": "https://qinghe-stock-lab.onrender.com",
+  "startedAt": "2026-12-17T03:42:06.008Z",
+  "finishedAt": "2026-12-17T03:42:08.656Z",
   "checks": {
     "dailyProvider": "tencent",
     "benchmarkProvider": "tencent",

@@ -1,0 +1,33 @@
+{
+  "passed": true,
+  "baseUrl": "https://qinghe-stock-lab.onrender.com/",
+  "checkedAt": "2026-12-17T11:44:41+08:00",
+  "desktop": {
+    "viewport": {
+      "width": 1440,
+      "height": 1100
+    },
+    "defaultRange": "1M",
+    "defaultTradingDays": 22,
+    "switchedRange": "1Y",
+    "switchedTradingDays": 252,
+    "summary": "贵州茅台日K线，近一年共 252 个交易日（2025-12-04 至 2026-12-17）",
+    "screenshot": "quant-public-final-desktop.png"
+  },
+  "mobile": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "clientWidth": 380,
+    "scrollWidth": 380,
+    "horizontalOverflow": false,
+    "screenshot": "quant-public-final-mobile.png"
+  },
+  "console": {
+    "errors": 0,
+    "warnings": 0,
+    "total": 0
+  },
+  "notes": "公网最终页面；截图时1Y已切换，桌面截图为1M初始视图。"
+}
