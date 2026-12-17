@@ -2,23 +2,31 @@
  * 青禾行情 · 阶段3 量化数据 Provider
  *
  * 数据源（2026-12-17 实测）：
- *   日线  https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq
- *         行 [date, open, close, high, low, volume(手)]；尾部分红对象等非 OHLC 元素忽略，仅取 row[0..5]。
- *         股票必须使用非空 qfqday（前复权）；day 回退仅限上证指数 sh000001，绝不给股票贴假 qfq。
+ *   日线 / 指数（按顺序回退；单次结果完整来自同一源，不拼接多个源）：
+ *     1) 腾讯 proxy https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq
+ *     2) 腾讯 web   https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,320,qfq
+ *        行 [date, open, close, high, low, volume(手)]；尾部分红对象等非 OHLC 元素忽略，仅取 row[0..5]。
+ *        股票必须使用非空 qfqday（前复权）；day 回退仅限上证指数 sh000001，绝不给股票贴假 qfq。
+ *        指数真实响应键为 day（无 qfqday），名称固定上证指数。
+ *     3) 东方财富 https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.600519&ut=...&klt=101&fqt=1&beg=...&end=...&lmt=320&...
+ *        行 date,open,close,high,low,volume(手),amount,...；fqt=1 为真实前复权，指数 secid=1.000001。
  *   分时  https://proxy.finance.qq.com/ifzqgtimg/appstock/app/minute/query?code=sh600519
  *         行 "HHmm price cumulativeVolume(手) cumulativeAmount(元)"；昨收取 qt[code][4]。
- *   指数  ...fqkline/get?param=sh000001,day,,,320,qfq；真实响应键为 day（无 qfqday），名称固定上证指数。
  *   资金  https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?lmt=320&klt=101&secid=1.600519&...
  *         行 date,mainNet,smallNet,mediumNet,largeNet,superLargeNet,...；金额元，缺失记 '-'（转 null，不转 0）。
  *
+ * 日线/指数回退：每源只尝试一次（不做源内重试），timeoutMs 是整条链的总预算（按剩余时间/剩余源数动态分配）；
+ * 5xx/网络错误/坏响应/空数据立即换下一源；外部 Abort 立即终止。分时/资金流仍为单源重试（retries）。
  * 对外单位：价格元（前复权）、成交量手、成交额元；量不做 ×100 换算。
  * 所有上游异常统一为 QuantProviderError（code / retryable / status / cause），不向上抛 HTML 或堆栈。
  */
 import { listStocks } from '../data/stocks.js';
 
 const HISTORY_URL = 'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get';
+const HISTORY_WEB_URL = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get';
 const MINUTE_URL = 'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/minute/query';
 const FUND_FLOW_URL = 'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get';
+const EASTMONEY_KLINE_URL = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
 
 const DEFAULT_TIMEOUT_MS = 6000;
 const DEFAULT_RETRIES = 1;
@@ -26,6 +34,14 @@ export const DAILY_BARS = 320;
 const BENCHMARK_CODE = 'sh000001';
 const BENCHMARK_SYMBOL = '000001';
 const BENCHMARK_NAME = '上证指数';
+const BENCHMARK_EASTMONEY_SECID = '1.000001';
+
+// 东财日线参数：必须 fqt=1（真实前复权）并带 beg/end（只给 lmt 会 rc=102 或返回全历史）。
+const EASTMONEY_KLINE_UT = 'fa5fd1943c7b386f172d6893dbfba10b';
+const EASTMONEY_KLINE_FIELDS1 = 'f1,f2,f3,f7';
+const EASTMONEY_KLINE_FIELDS2 = 'f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61';
+const EASTMONEY_KLINE_BEG = '20250801';
+const EASTMONEY_KLINE_END = '20500101';
 
 const FUND_FLOW_FIELDS1 = 'f1,f2,f3,f7';
 const FUND_FLOW_FIELDS2 = 'f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65';
@@ -45,7 +61,7 @@ const EASTMONEY_HEADERS = Object.freeze({
   Accept: 'application/json, text/plain, */*',
 });
 
-/** provider 元信息（可选导出，供健康检查/文档展示）。 */
+/** provider 元信息（可选导出，供健康检查/文档展示；daily/benchmark 为首选来源，实际来源以响应 provider 为准）。 */
 export const providerInfo = Object.freeze({
   id: 'quant',
   daily: 'tencent',
@@ -112,9 +128,23 @@ export function eastmoneySecid(stock) {
   return (stock.exchange === 'SSE' ? '1.' : '0.') + stock.symbol;
 }
 
-/** 日线/指数 URL（固定 320 根、前复权）。 */
+/** 日线/指数首选 URL（腾讯 proxy，固定 320 根、前复权）。 */
 export function buildDailyUrl(code) {
   return `${HISTORY_URL}?param=${code},day,,,${DAILY_BARS},qfq`;
+}
+
+/** 日线/指数第一备用 URL（腾讯 web.ifzq，同路径同 qfq 参数）。 */
+export function buildDailyWebUrl(code) {
+  return `${HISTORY_WEB_URL}?param=${code},day,,,${DAILY_BARS},qfq`;
+}
+
+/**
+ * 日线/指数第二备用 URL（东方财富 push2his kline）。
+ * secid 形如 1.600519（沪）/ 0.000001（深）/ 1.000001（上证指数）。
+ * fqt=1 才是真实前复权；beg/end 保证 lmt=320 在近期窗口生效（否则 rc=102 或整段历史）。
+ */
+export function buildEastmoneyDailyUrl(secid) {
+  return `${EASTMONEY_KLINE_URL}?secid=${secid}&ut=${EASTMONEY_KLINE_UT}&klt=101&fqt=1&beg=${EASTMONEY_KLINE_BEG}&end=${EASTMONEY_KLINE_END}&lmt=${DAILY_BARS}&fields1=${EASTMONEY_KLINE_FIELDS1}&fields2=${EASTMONEY_KLINE_FIELDS2}`;
 }
 
 /** 分时 URL；code 形如 sh600519。 */
@@ -297,6 +327,48 @@ export function parseDailyPayload(payload, code) {
   return { candles, asOf };
 }
 
+/**
+ * 解析东方财富 kline 日线响应（股票与指数同一结构，fqt=1 前复权数据）。
+ * 行字段顺序 date,open,close,high,low,volume(手),amount,amplitude,changePct,change,turnover,...；
+ * 仅取前 6 列（OHLC 与手数），其余列忽略。日期严格 YYYY-MM-DD；非法行（结构/日期/数值/OHLC 约束）跳过，
+ * 重复日期后者覆盖，按日期升序，最多保留最近 320 根。
+ * 东财 kline 不提供行情时间：asOf 恒为 null（不伪造时间），由上层按未知处理。
+ * rc 非 0 / 缺 data / klines 非数组抛 PROVIDER_BAD_RESPONSE；空或全非法抛 PROVIDER_EMPTY_DATA。
+ * 返回 { candles, asOf: null }。
+ */
+export function parseEastmoneyDailyPayload(payload) {
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new QuantProviderError('PROVIDER_BAD_RESPONSE', '东财日线响应不是有效对象');
+  }
+  assertUpstreamStatus(payload.rc, '东财日线');
+  const data = payload.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new QuantProviderError('PROVIDER_BAD_RESPONSE', '东财日线响应缺少 data');
+  }
+  if (!Array.isArray(data.klines)) {
+    throw new QuantProviderError('PROVIDER_BAD_RESPONSE', '东财日线响应缺少 klines 数组');
+  }
+  if (data.klines.length === 0) {
+    throw new QuantProviderError('PROVIDER_EMPTY_DATA', '东财日线没有数据');
+  }
+
+  const byDate = new Map();
+  for (const line of data.klines) {
+    if (typeof line !== 'string') continue;
+    const parts = line.split(',');
+    if (parts.length < 6) continue;
+    // 东财前 6 列 [date, open, close, high, low, volume(手)] 与腾讯行位置约定一致，复用同一 OHLC 校验。
+    const candle = parseCandleRow(parts);
+    if (candle) byDate.set(candle.date, candle);
+  }
+  let candles = [...byDate.values()].sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));
+  if (candles.length === 0) {
+    throw new QuantProviderError('PROVIDER_EMPTY_DATA', '东财日线没有通过校验的数据');
+  }
+  if (candles.length > DAILY_BARS) candles = candles.slice(-DAILY_BARS);
+  return { candles, asOf: null };
+}
+
 // ---------------------------------------------------------------------------
 // 分时解析
 // ---------------------------------------------------------------------------
@@ -467,8 +539,12 @@ function isAbortLike(error) {
 }
 
 function createRequestRunner({ fetchImpl, timeoutMs, retries }) {
-  /** 单次尝试：带独立超时控制器；即使注入的 fetch 不理会 signal，race 也保证按时超时。 */
-  async function attempt(url, headers, signal) {
+  /**
+   * 单次尝试：带独立超时控制器；即使注入的 fetch 不理会 signal，race 也保证按时超时。
+   * attemptTimeoutMs 可小于 timeoutMs（日线回退链按总预算/剩余源数分配）；本函数不重试。
+   */
+  async function attempt(url, headers, signal, attemptTimeoutMs = timeoutMs) {
+    const attemptTimeout = Number.isFinite(attemptTimeoutMs) && attemptTimeoutMs > 0 ? attemptTimeoutMs : timeoutMs;
     if (signal?.aborted) throw abortedError(signal.reason);
     const controller = new AbortController();
     let timedOut = false;
@@ -477,9 +553,9 @@ function createRequestRunner({ fetchImpl, timeoutMs, retries }) {
     guard.catch(() => {});
     const timer = setTimeout(() => {
       timedOut = true;
-      rejectGuard(timeoutError(timeoutMs));
+      rejectGuard(timeoutError(attemptTimeout));
       controller.abort(new Error('timeout'));
-    }, timeoutMs);
+    }, attemptTimeout);
     let onAbort = null;
     if (signal) {
       onAbort = () => {
@@ -495,7 +571,7 @@ function createRequestRunner({ fetchImpl, timeoutMs, retries }) {
         response = await fetchImpl(url, { signal: controller.signal, headers: { ...headers } });
       } catch (error) {
         if (signal?.aborted) throw abortedError(signal.reason);
-        if (timedOut || controller.signal.aborted || isAbortLike(error)) throw timeoutError(timeoutMs, error);
+        if (timedOut || controller.signal.aborted || isAbortLike(error)) throw timeoutError(attemptTimeout, error);
         throw networkError(error);
       }
       if (!response || typeof response !== 'object' || typeof response.ok !== 'boolean') {
@@ -516,7 +592,7 @@ function createRequestRunner({ fetchImpl, timeoutMs, retries }) {
         text = typeof response.text === 'function' ? await response.text() : JSON.stringify(await response.json());
       } catch (error) {
         if (signal?.aborted) throw abortedError(signal.reason);
-        if (timedOut || controller.signal.aborted) throw timeoutError(timeoutMs, error);
+        if (timedOut || controller.signal.aborted) throw timeoutError(attemptTimeout, error);
         throw networkError(error);
       }
       if (typeof text !== 'string' || text.trim() === '') {
@@ -538,8 +614,8 @@ function createRequestRunner({ fetchImpl, timeoutMs, retries }) {
     }
   }
 
-  /** 请求并解析 JSON；仅 retryable 错误会重试（最多 retries+1 次）；外部取消立即抛 PROVIDER_ABORTED 且不重试。 */
-  return async function requestJson(url, { signal = null, headers = {} } = {}) {
+  /** 单源请求并解析 JSON（分时/资金流）；仅 retryable 错误重试（最多 retries+1 次）；外部取消抛 PROVIDER_ABORTED 且不重试。 */
+  async function requestJson(url, { signal = null, headers = {} } = {}) {
     if (signal?.aborted) throw abortedError(signal.reason);
     let lastError = null;
     for (let index = 0; index <= retries; index += 1) {
@@ -554,7 +630,10 @@ function createRequestRunner({ fetchImpl, timeoutMs, retries }) {
       }
     }
     throw lastError ?? networkError();
-  };
+  }
+
+  // attempt 供日线/指数回退链使用：单次请求、无重试、可指定本次超时预算。
+  return { attempt, requestJson };
 }
 
 // ---------------------------------------------------------------------------
@@ -564,7 +643,10 @@ function createRequestRunner({ fetchImpl, timeoutMs, retries }) {
 /**
  * createQuantProvider({ fetch = globalThis.fetch, timeoutMs = 6000, retries = 1, now }?)
  * 返回 { fetchDaily, fetchIntraday, fetchBenchmark, fetchFundFlow }。
- * fetch 可注入用于离线单测；now 保留为可注入时钟（供上层/未来元数据使用）。
+ * - fetch 可注入用于离线单测。
+ * - timeoutMs：分时/资金流单次请求超时，同时是日线/指数回退链的**总时间预算**（默认 6000ms）。
+ * - retries：仅分时/资金流单源请求对 retryable 错误的重试次数；日线/指数用换源代替同源重试，每源至多一次。
+ * - now 保留为可注入时钟；契约返回对象不含 fetchedAt（由 service 自行生成）。
  */
 export function createQuantProvider(options = {}) {
   const settings = options && typeof options === 'object' ? options : {};
@@ -576,15 +658,59 @@ export function createQuantProvider(options = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new QuantProviderError('PROVIDER_FETCH_MISSING', '当前运行时没有可用的 fetch');
   }
-  const requestJson = createRequestRunner({ fetchImpl, timeoutMs, retries });
+  const { attempt, requestJson } = createRequestRunner({ fetchImpl, timeoutMs, retries });
+
+  /** 日线/指数统一回退顺序：腾讯 proxy → 腾讯 web → 东财（fqt=1）；股票与指数共用。 */
+  function buildDailySources(code, emSecid) {
+    const parseTencent = (payload) => parseDailyPayload(payload, code);
+    return [
+      { provider: 'tencent', url: buildDailyUrl(code), headers: TENCENT_HEADERS, parse: parseTencent },
+      { provider: 'tencent', url: buildDailyWebUrl(code), headers: TENCENT_HEADERS, parse: parseTencent },
+      { provider: 'eastmoney', url: buildEastmoneyDailyUrl(emSecid), headers: EASTMONEY_HEADERS, parse: parseEastmoneyDailyPayload },
+    ];
+  }
+
+  /**
+   * 日线/指数顺序回退：
+   * - 每次请求只使用**一个源**的完整结果，成功即返回，绝不用其它源补齐/拼接。
+   * - 每源只尝试一次；任意非取消错误（5xx/4xx、网络、超时、坏 JSON、业务码非 0、空数据、解析失败）立即换下一源。
+   * - timeoutMs 为整条链总预算：按剩余时间/剩余源数动态分配单次超时；前面的源快速失败时，后面的源可用更多预算。
+   * - 外部 Abort 立即抛 PROVIDER_ABORTED 且不再启动后续源；全部失败抛最后一个源的错误（保留 code/retryable/status）。
+   */
+  async function requestDailyWithFallback(sources, signal) {
+    const deadline = Date.now() + timeoutMs;
+    let lastError = null;
+    for (let index = 0; index < sources.length; index += 1) {
+      if (signal?.aborted) throw abortedError(signal.reason);
+      const remaining = deadline - Date.now();
+      if (index > 0 && remaining <= 0) break;
+      const remainingSources = sources.length - index;
+      const slice = Math.floor(Math.max(remaining, 1) / remainingSources);
+      const attemptTimeout = Math.max(1, Math.min(timeoutMs, slice));
+      const source = sources[index];
+      try {
+        const payload = await attempt(source.url, source.headers, signal, attemptTimeout);
+        return { provider: source.provider, data: source.parse(payload) };
+      } catch (error) {
+        const wrapped = isQuantProviderError(error)
+          ? error
+          : new QuantProviderError('PROVIDER_BAD_RESPONSE', '日线解析失败', { cause: error });
+        if (signal?.aborted || wrapped.code === 'PROVIDER_ABORTED') throw wrapped;
+        lastError = wrapped;
+        // 不在此处重试同一源：直接进入下一源（5xx 通常立即回退）。
+      }
+    }
+    if (signal?.aborted) throw abortedError(signal.reason);
+    throw lastError ?? timeoutError(timeoutMs);
+  }
 
   async function fetchDaily(symbol, requestOptions = {}) {
     const signal = requestOptions?.signal ?? null;
     const stock = requireStock(symbol);
-    const code = tencentCode(stock);
-    const payload = await requestJson(buildDailyUrl(code), { signal, headers: TENCENT_HEADERS });
-    const { candles, asOf } = parseDailyPayload(payload, code);
-    return { stock, candles, asOf, provider: 'tencent', adjustment: 'qfq' };
+    const sources = buildDailySources(tencentCode(stock), eastmoneySecid(stock));
+    const { provider, data } = await requestDailyWithFallback(sources, signal);
+    const { candles, asOf } = data;
+    return { stock, candles, asOf, provider, adjustment: 'qfq' };
   }
 
   async function fetchIntraday(symbol, requestOptions = {}) {
@@ -598,9 +724,10 @@ export function createQuantProvider(options = {}) {
 
   async function fetchBenchmark(requestOptions = {}) {
     const signal = requestOptions?.signal ?? null;
-    const payload = await requestJson(buildDailyUrl(BENCHMARK_CODE), { signal, headers: TENCENT_HEADERS });
-    const { candles, asOf } = parseDailyPayload(payload, BENCHMARK_CODE);
-    return { symbol: BENCHMARK_SYMBOL, name: BENCHMARK_NAME, candles, asOf, provider: 'tencent' };
+    const sources = buildDailySources(BENCHMARK_CODE, BENCHMARK_EASTMONEY_SECID);
+    const { provider, data } = await requestDailyWithFallback(sources, signal);
+    const { candles, asOf } = data;
+    return { symbol: BENCHMARK_SYMBOL, name: BENCHMARK_NAME, candles, asOf, provider };
   }
 
   async function fetchFundFlow(symbol, requestOptions = {}) {

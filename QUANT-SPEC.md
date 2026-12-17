@@ -3,7 +3,7 @@
 ## 目标与边界
 - 在现有真实/演示双模式、7源场外情报与SQLite持久化之上增加独立量化模块，不改旧 `/api/stocks` 与 `/api/intel` 响应形状。
 - live量化只使用真实上游；demo继续使用既有确定性样本和原PriceChart，不伪装真实K线。
-- 主行情：腾讯 proxy.finance.qq.com 前复权日线与分时；上证指数对比：腾讯 sh000001；资金流向：东方财富 push2his。
+- 主行情：腾讯 proxy.finance.qq.com 前复权日线为首选，腾讯 web.ifzq 同源日线与东方财富前复权 kline 依次回退；分时使用腾讯 proxy；上证指数对比固定 sh000001 / 东财 1.000001；资金流向使用东方财富 push2his。每次完整历史只取一个实际来源，不跨源拼接。
 - 前端新增 lightweight-charts@5.4.0；保持浅色Material、小圆角、无防御性文案。
 
 ## 已实测真实接口（2026-12-17 09:05 +08）
@@ -20,9 +20,9 @@
 
 ## Provider接口（quant-data）
 `createQuantProvider({fetch=globalThis.fetch,timeoutMs=6000,retries=1,now}?)` 返回：
-- `fetchDaily(symbol,{signal}?) -> {stock,candles,asOf:string|null,provider:"tencent",adjustment:"qfq"}`；仅现有8支真实A股，非法代码抛量化ProviderError。股票必须有非空 qfqday，不得把未复权 day 标成 qfq；指数允许使用 day。qt[30] 缺失或非法时 asOf=null，不伪造收盘时间。
+- `fetchDaily(symbol,{signal}?) -> {stock,candles,asOf:string|null,provider:"tencent"|"eastmoney",adjustment:"qfq"}`；仅现有8支真实A股，非法代码抛量化ProviderError。腾讯股票必须有非空 qfqday，东财必须 fqt=1，均不得把未复权 day 标成 qfq；指数允许使用 day。qt[30] 缺失或非法、或东财未提供时间时 asOf=null，不伪造收盘时间。
 - `fetchIntraday(symbol,{signal}?) -> {stock,date,previousClose,points,asOf,provider:"tencent"}`；point `{time:"HH:mm",price,cumulativeVolume,cumulativeAmount,volume,amount,averagePrice}`。
-- `fetchBenchmark({signal}?) -> {symbol:"000001",name:"上证指数",candles,asOf,provider:"tencent"}`；内部固定sh000001，避免与平安银行混淆。
+- `fetchBenchmark({signal}?) -> {symbol:"000001",name:"上证指数",candles,asOf,provider:"tencent"|"eastmoney"}`；内部固定腾讯 sh000001 / 东财 1.000001，避免与平安银行混淆。
 - `fetchFundFlow(symbol,{signal}?) -> {points:[{date,mainNet,smallNet,mediumNet,largeNet,superLargeNet}],asOf:null,provider:"eastmoney"}`。
 - 所有输出严格校验、日期升序去重、数值有限、OHLC非负、close>0、high>=max(open,close,low)、low<=min(open,close,high)，volume>=0。空数据/坏JSON/HTTP错误使用可识别错误码与retryable。
 

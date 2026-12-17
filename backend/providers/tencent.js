@@ -20,6 +20,7 @@ import { findStock, listStocks } from '../data/stocks.js';
 const QUOTE_BASE = 'https://qt.gtimg.cn';
 const HISTORY_BASE = 'https://proxy.finance.qq.com';
 const HISTORY_APP = '/ifzqgtimg/appstock/app/fqkline/get';
+const HISTORY_URLS = [`${HISTORY_BASE}${HISTORY_APP}`, 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get'];
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_RETRIES = 1;
@@ -400,24 +401,31 @@ export function createTencentProvider(options = {}) {
       throw new ProviderError('PROVIDER_UNKNOWN_SYMBOL', `不支持的股票代码：${String(symbol)}`);
     }
     const code = quoteKey(stock);
-    const url = `${HISTORY_BASE}${HISTORY_APP}?param=${code},day,,,${HISTORY_BARS},qfq`;
-    const { text } = await request(url, { signal, encoding: 'utf-8', accept: 'application/json, text/plain, */*' });
-
-    let payload;
-    try {
-      payload = JSON.parse(text);
-    } catch (error) {
-      throw new ProviderError('PROVIDER_BAD_RESPONSE', '上游日线响应不是有效 JSON', { cause: error });
+    let lastError = null;
+    for (const endpoint of HISTORY_URLS) {
+      const url = `${endpoint}?param=${code},day,,,${HISTORY_BARS},qfq`;
+      try {
+        const { text } = await request(url, { signal, encoding: 'utf-8', accept: 'application/json, text/plain, */*' });
+        let payload;
+        try {
+          payload = JSON.parse(text);
+        } catch (error) {
+          throw new ProviderError('PROVIDER_BAD_RESPONSE', '上游日线响应不是有效 JSON', { cause: error });
+        }
+        if (payload?.code !== 0) {
+          throw new ProviderError('PROVIDER_BAD_RESPONSE', `上游日线返回错误码 ${payload?.code ?? 'unknown'}`);
+        }
+        const { history, asOf } = parseHistoryPayload(payload, code);
+        if (history.length === 0) {
+          throw new ProviderError('PROVIDER_EMPTY_HISTORY', `${stock.symbol} 没有可用日线`);
+        }
+        return { history, asOf, provider: 'tencent' };
+      } catch (error) {
+        if (error?.code === 'PROVIDER_ABORTED') throw error;
+        lastError = error;
+      }
     }
-    if (payload?.code !== 0) {
-      throw new ProviderError('PROVIDER_BAD_RESPONSE', `上游日线返回错误码 ${payload?.code ?? 'unknown'}`);
-    }
-
-    const { history, asOf } = parseHistoryPayload(payload, code);
-    if (history.length === 0) {
-      throw new ProviderError('PROVIDER_EMPTY_HISTORY', `${stock.symbol} 没有可用日线`);
-    }
-    return { history, asOf, provider: 'tencent' };
+    throw lastError ?? new ProviderError('PROVIDER_NETWORK_ERROR', '上游网络不可达');
   }
 
   return {

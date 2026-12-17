@@ -328,6 +328,59 @@ test('service: 响应完整形状、默认 3M、1W 首日信号引用窗口外�
   assert.deepEqual(state.calls.daily, ['600519']);
 });
 
+test('service: metadata 的 dailyProvider/benchmarkProvider 透传实际来源，缺省回落 tencent', async () => {
+  // 日线/指数实际回退到东财：metadata 必须如实透传 payload.provider，而非写死 tencent。
+  const payloads = buildPayloads();
+  payloads.daily.provider = 'eastmoney';
+  payloads.benchmark.provider = 'eastmoney';
+  const setup = makeSetup({ payloads });
+  const r = await setup.service.getQuant('600519', '1W');
+  assert.equal(r.metadata.dailyProvider, 'eastmoney');
+  assert.equal(r.metadata.benchmarkProvider, 'eastmoney');
+  assert.equal(r.metadata.volumeUnit, 'lots');
+  assert.equal(r.metadata.priceUnit, 'CNY');
+  assert.equal(r.metadata.warmupBars, 320);
+  assert.deepEqual(r.metadata.cache, { daily: 'miss', benchmark: 'miss', fundFlow: 'miss' });
+
+  // 命中缓存后仍保留实际来源（来源字段由缓存的 payload 决定，不是只在 miss 时碰巧正确）。
+  const hit = await setup.service.getQuant('600519', '1W');
+  assert.equal(hit.metadata.dailyProvider, 'eastmoney');
+  assert.equal(hit.metadata.benchmarkProvider, 'eastmoney');
+  assert.equal(hit.metadata.cache.daily, 'hit');
+  assert.equal(hit.metadata.cache.benchmark, 'hit');
+
+  // 两源可以各自不同：日线腾讯、指数东财时不得互相覆盖或互换。
+  const mixed = buildPayloads();
+  mixed.daily.provider = 'tencent';
+  mixed.benchmark.provider = 'eastmoney';
+  const setupMixed = makeSetup({ payloads: mixed });
+  const rMixed = await setupMixed.service.getQuant('600519', '1W');
+  assert.equal(rMixed.metadata.dailyProvider, 'tencent');
+  assert.equal(rMixed.metadata.benchmarkProvider, 'eastmoney');
+
+  // provider 字段缺失（或为空串）时回落 tencent。
+  const missing = buildPayloads();
+  delete missing.daily.provider;
+  missing.benchmark.provider = '';
+  const setupMissing = makeSetup({ payloads: missing });
+  const rMissing = await setupMissing.service.getQuant('600519', '1W');
+  assert.equal(rMissing.metadata.dailyProvider, 'tencent');
+  assert.equal(rMissing.metadata.benchmarkProvider, 'tencent');
+
+  // 指数源失败/无实际 provider 可透传时 benchmarkProvider 回落 tencent；日线来源仍按实际值。
+  const payloadsFail = buildPayloads();
+  payloadsFail.daily.provider = 'eastmoney';
+  const setupFail = makeSetup({ payloads: payloadsFail });
+  setupFail.state.handlers.fetchBenchmark = async () => {
+    throw providerError('PROVIDER_HTTP_ERROR');
+  };
+  const rFail = await setupFail.service.getQuant('600519', '1W');
+  assert.equal(rFail.metadata.dailyProvider, 'eastmoney');
+  assert.equal(rFail.metadata.benchmarkProvider, 'tencent');
+  assert.equal(rFail.metadata.cache.benchmark, 'unavailable');
+  assert.deepEqual(rFail.benchmark, { symbol: '000001', name: '上证指数', points: [] });
+});
+
 // ---------------------------------------------------------------------------
 // 2. 参数校验
 // ---------------------------------------------------------------------------

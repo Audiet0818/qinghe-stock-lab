@@ -506,6 +506,12 @@ export function createQuantService(providerOrOptions = {}, extraOptions = {}) {
           : { fundFlow: { provider: FUND_FLOW_PROVIDER, status: 'unavailable', points: [] }, available: false };
       const benchmarkState = benchmarkResult.available ? benchmarkLoad.state : 'unavailable';
       const fundFlowState = fundFlowResult.available ? fundFlowLoad.state : 'unavailable';
+      // 元数据来源跟随本次实际返回的源，不再写死 tencent；provider 缺失时回落首选源。
+      const dailyProvider = typeof daily.provider === 'string' && daily.provider ? daily.provider : DAILY_PROVIDER;
+      const benchmarkProvider =
+        benchOutcome.status === 'fulfilled' && typeof benchOutcome.value?.provider === 'string' && benchOutcome.value.provider
+          ? benchOutcome.value.provider
+          : BENCHMARK_PROVIDER;
       computed = {
         symbol: code,
         stock: daily.stock,
@@ -519,8 +525,8 @@ export function createQuantService(providerOrOptions = {}, extraOptions = {}) {
         benchmark: benchmarkResult.benchmark,
         fundFlow: fundFlowResult.fundFlow,
         metadata: {
-          dailyProvider: DAILY_PROVIDER,
-          benchmarkProvider: BENCHMARK_PROVIDER,
+          dailyProvider,
+          benchmarkProvider,
           volumeUnit: 'lots',
           priceUnit: 'CNY',
           cache: {

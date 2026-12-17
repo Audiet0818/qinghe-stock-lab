@@ -1,0 +1,100 @@
+{
+  "passed": true,
+  "generatedAt": "2026-12-17T02:33:22.484Z",
+  "method": "Inject HTTP 503 for preceding sources, then fetch real next-source stock and benchmark data",
+  "web": {
+    "provider": "tencent",
+    "daily": {
+      "bars": 320,
+      "first": {
+        "date": "2025-08-22",
+        "open": 1396.899,
+        "high": 1412.019,
+        "low": 1392.789,
+        "close": 1411.969,
+        "volume": 44971
+      },
+      "last": {
+        "date": "2026-12-17",
+        "open": 1508,
+        "high": 1524.1,
+        "low": 1508,
+        "close": 1514.95,
+        "volume": 8340
+      },
+      "asOf": "2026-12-17T10:33:19+08:00"
+    },
+    "benchmark": {
+      "bars": 320,
+      "first": {
+        "date": "2025-08-22",
+        "open": 3772.28,
+        "high": 3825.76,
+        "low": 3772.28,
+        "close": 3825.76,
+        "volume": 698136277
+      },
+      "last": {
+        "date": "2026-12-17",
+        "open": 3627.66,
+        "high": 3633.41,
+        "low": 3622.69,
+        "close": 3624.22,
+        "volume": 182436084
+      },
+      "asOf": "2026-12-17T10:33:18+08:00"
+    },
+    "attemptedHosts": [
+      "proxy.finance.qq.com",
+      "web.ifzq.gtimg.cn"
+    ]
+  },
+  "eastmoney": {
+    "provider": "eastmoney",
+    "daily": {
+      "bars": 320,
+      "first": {
+        "date": "2025-08-22",
+        "open": 1396.9,
+        "high": 1412.02,
+        "low": 1392.79,
+        "close": 1411.97,
+        "volume": 44971
+      },
+      "last": {
+        "date": "2026-12-17",
+        "open": 1508,
+        "high": 1524.1,
+        "low": 1508,
+        "close": 1514.95,
+        "volume": 8340
+      },
+      "asOf": null
+    },
+    "benchmark": {
+      "bars": 320,
+      "first": {
+        "date": "2025-08-22",
+        "open": 3772.28,
+        "high": 3825.76,
+        "low": 3772.28,
+        "close": 3825.76,
+        "volume": 698136277
+      },
+      "last": {
+        "date": "2026-12-17",
+        "open": 3627.66,
+        "high": 3633.41,
+        "low": 3622.69,
+        "close": 3624.73,
+        "volume": 182514187
+      },
+      "asOf": null
+    },
+    "attemptedHosts": [
+      "proxy.finance.qq.com",
+      "web.ifzq.gtimg.cn",
+      "push2his.eastmoney.com"
+    ]
+  }
+}

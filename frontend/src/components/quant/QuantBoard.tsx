@@ -81,7 +81,7 @@ export function QuantBoard({ symbol, range, onRangeChange }: QuantBoardProps) {
   const isIntraday = view === 'intraday';
   const subtitle = isIntraday
     ? '腾讯分时 · 最新交易日 · 均价为当日累计成交均价'
-    : '腾讯前复权日线 · ' + RANGE_LABEL[range] + ' · 上证指数对比 · 东方财富资金流';
+    : '前复权日线 · ' + RANGE_LABEL[range] + ' · 上证指数对比 · 东方财富资金流';
   // 日线 asOf 可能为空（源数据缺少时间字段）；空值统一显示 —，不让页面退回为“未标注”提示语。
   const asOfSuffix = !isIntraday && data ? ` · 数据截至 ${data.asOf ? formatAsOf(data.asOf) : '—'}` : '';
 

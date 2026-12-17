@@ -349,6 +349,10 @@ function collectFieldMatches(text, fieldWeight) {
   return selected;
 }
 
+const TERM_ORDER = new Map(
+  [...BULLISH_TERMS, ...BEARISH_TERMS].map(([term], index) => [term, index]),
+);
+
 function mergeSignals(signals) {
   const byTerm = new Map();
   for (const signal of signals) {
@@ -358,7 +362,10 @@ function mergeSignals(signals) {
       byTerm.set(key, signal);
     }
   }
-  return [...byTerm.values()].sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight) || a.term.localeCompare(b.term));
+  // 同权重按词条表声明顺序排列，避免操作系统区域设置改变 API 顺序。
+  return [...byTerm.values()].sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight)
+    || (TERM_ORDER.get(a.term) ?? Number.MAX_SAFE_INTEGER) - (TERM_ORDER.get(b.term) ?? Number.MAX_SAFE_INTEGER)
+    || (a.term < b.term ? -1 : a.term > b.term ? 1 : 0));
 }
 
 function detectFactors(text, item, signals) {
