@@ -697,6 +697,14 @@ export function createQuantProvider(options = {}) {
           : new QuantProviderError('PROVIDER_BAD_RESPONSE', '日线解析失败', { cause: error });
         if (signal?.aborted || wrapped.code === 'PROVIDER_ABORTED') throw wrapped;
         lastError = wrapped;
+        if (process.env.RENDER) {
+          console.warn('[qinghe-quant] 上游回退', JSON.stringify({
+            host: new URL(source.url).hostname,
+            code: wrapped.code,
+            status: wrapped.status ?? null,
+            cause: wrapped.cause?.code ?? null,
+          }));
+        }
         // 不在此处重试同一源：直接进入下一源（5xx 通常立即回退）。
       }
     }
